@@ -5,9 +5,9 @@ import { defineConfig } from "vite";
 export default defineConfig({
   plugins: [react()],
   server: {
-    port: 5173,
-    // In development the API runs on :8000; the proxy avoids CORS and keeps one origin.
-    proxy: { "/api": "http://localhost:8000" },
+    port: Number(process.env.WEB_PORT ?? 5173),
+    // In development the API runs on :8000 (override with API_PORT); the proxy avoids CORS and keeps one origin.
+    proxy: { "/api": `http://localhost:${process.env.API_PORT ?? 8000}` },
   },
   build: { chunkSizeWarningLimit: 1200 },
   test: {
