@@ -1,0 +1,112 @@
+# Workflow Model and Execution Semantics
+
+## 1. Workflow definition (versioned JSON)
+
+A workflow has many immutable **versions**. Exactly one version can be published at a time, and drafts are edited freely. Every definition is validated by a Pydantic model before it is saved. Publishing runs stricter checks: every reference must resolve, every tool must exist and be permitted, and every limit must be within the organization's caps.
+
+```json
+{
+  "schema_version": "1.0",
+  "name": "Inbound email triage",
+  "description": "Classify an inbound email, open a ticket for billing issues, draft a reply.",
+  "trigger": {"type": "manual"},
+  "input_schema": "email_message",
+  "permissions": ["compute", "write:ticket", "send:email"],
+  "limits": {"max_run_seconds": 120, "max_llm_calls": 5, "max_tokens": 20000, "max_cost_usd": 0.10},
+  "steps": [
+    {
+      "id": "classify",
+      "kind": "agent",
+      "task": "classify",
+      "output_schema": "email_triage",
+      "inputs": {"subject": "$.trigger.subject", "body": "$.trigger.body"},
+      "fallback": "keyword_email_classifier",
+      "retry": {"max_attempts": 3, "backoff_seconds": 2},
+      "timeout_seconds": 30,
+      "owner": "support-lead"
+    },
+    {
+      "id": "open_ticket",
+      "kind": "tool",
+      "tool": "ticketing.create_ticket",
+      "when": {"path": "$.steps.classify.output.category", "op": "in", "value": ["billing", "refund"]},
+      "args": {"title": "$.steps.classify.output.summary", "priority": "$.steps.classify.output.priority",
+               "customer_email": "$.trigger.from"}
+    }
+  ]
+}
+```
+
+### Fields
+
+| Field | Meaning |
+|---|---|
+| `trigger.type` | `manual`, `webhook`, `schedule` (`every_minutes`), `event` (for example `email.received` from the mock inbox) |
+| `input_schema` | A named Pydantic schema the trigger payload must match. Payloads that fail it are rejected before a run is created |
+| `permissions` | The permission scopes this workflow may use. Publishing fails if a step uses a tool outside them, or outside the organization's allowed scopes |
+| `limits` | Per-run caps. The organization also has daily token and cost budgets and a concurrency cap |
+| `steps[].kind` | `agent`: a bounded AI task that returns validated data. `tool`: a registered tool call |
+| `steps[].when` | Optional guard (`eq`, `ne`, `in`, `not_in`, `gte`, `lte`, `exists`). If false, the step is `skipped` |
+| `steps[].inputs` / `args` | Values or references. A reference is `$.trigger.<path>` or `$.steps.<id>.output.<path>`, and may point only at earlier steps. There is no expression language and no `eval` |
+| `retry` | `max_attempts` (1–5) and `backoff_seconds`, with exponential backoff and a cap. Only transient errors are retried |
+| `timeout_seconds` | Per-attempt timeout. Exceeding it counts as a transient error |
+| `owner` | The person accountable for the step; shown in the UI |
+| `requires_approval` | Derived, not editable: true whenever the tool has a side effect. A definition cannot turn approval off |
+
+## 2. Step kinds: what is AI and what is deterministic
+
+| Layer | Who decides | Example |
+|---|---|---|
+| **AI reasoning** (`agent` step) | The LLM provider, or the deterministic mock | Classify an email; extract invoice fields; draft a reply; recommend a next action |
+| **Validation** | Deterministic code | The output must parse into the task's Pydantic schema, or the attempt fails. A recommended tool must be in the step's `allowed_tools`, and its arguments must match that tool's schema |
+| **Deterministic fallback** | Code | A keyword classifier or regex invoice parser runs when the provider is unavailable or keeps returning invalid output |
+| **Tool execution** (`tool` step) | Code, through the tool registry | `ticketing.create_ticket`, with arguments checked against a strict schema and the permission scope |
+| **Human approval** | A person with the `approver` role | Every side-effect tool waits for approve or reject, which shows the exact target, payload and evidence |
+
+An agent never executes anything. It returns data. The `recommend` task can propose a tool and arguments, but the proposal is only used by a following `tool` step whose `tool` is `$.steps.<id>.output.tool` and whose `allowed_tools` list contains it. That step then goes through schema validation and approval like any other.
+
+## 3. Run state machine
+
+```mermaid
+stateDiagram-v2
+  [*] --> queued
+  queued --> running: worker claims (SKIP LOCKED)
+  running --> queued: retry scheduled (backoff)
+  running --> waiting_approval: side-effect step reached
+  waiting_approval --> queued: approved
+  waiting_approval --> rejected: rejected
+  running --> succeeded
+  running --> failed: non-retryable error
+  running --> dead_letter: retries exhausted
+  queued --> cancelled
+  running --> cancelled
+  waiting_approval --> cancelled
+  dead_letter --> [*]
+```
+
+Step-run states: `pending → running → succeeded | skipped | failed | dead_letter | cancelled`, plus `retry_scheduled` and `waiting_approval → approved → succeeded` or `→ rejected`.
+
+## 4. Execution guarantees
+
+- **Persistence.** Every step attempt writes a `step_runs` row with inputs, output, error, attempt number, timings and token usage before the worker moves on. A run can always be reconstructed from its rows.
+- **Queue.** The worker claims runs with `SELECT … FOR UPDATE SKIP LOCKED` and holds a lease. A run whose lease expires (for example after a worker crash) is reclaimed. Completed steps are never executed again, because the worker resumes at the first step that has not succeeded.
+- **Idempotency.**
+  - A run created with an idempotency key, from the API or a webhook delivery ID, returns the existing run on duplicates.
+  - Every side-effect tool call carries the key `run:<run_id>:step:<step_id>`, and connectors store it under a unique constraint.
+  - Together these mean a retry or a reclaimed lease cannot send the same email twice.
+- **Errors.**
+  - Transient errors (timeout, provider unavailable, connector 5xx) are retried with backoff. When attempts run out, the step and the run go to `dead_letter`.
+  - Non-retryable errors (schema violation, permission denied, invalid arguments) fail the run immediately, with a readable explanation.
+- **Cancellation.** It is checked before each step and each attempt; a cancelled run never starts another step.
+- **Replay.** A run can be replayed from a safe checkpoint: the last step before any side effect. Replay creates a new run that copies the verified outputs up to that step and executes the rest. Steps that already performed a side effect are never replayed.
+- **Kill switch.** When `EXECUTION_PAUSED=true`, or an organization is paused, the worker claims nothing. Queued runs wait.
+
+## 5. Integration modes
+
+Each integration account (mock email, CRM, ticketing, file storage) has a mode:
+
+| Mode | Side-effect tool behaviour |
+|---|---|
+| `dry_run` (default for new accounts) | Nothing is executed. The step records the exact action it *would* take |
+| `sandbox` | Approval is required. After approval the mock connector performs the action against its own sandbox tables (outbox, mock CRM, mock tickets) |
+| `live` | Not implemented. No real email, CRM or payment connector exists in this project |
