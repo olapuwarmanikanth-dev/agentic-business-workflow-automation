@@ -9,9 +9,9 @@ Status values: `TODO`, `PARTIAL`, `DONE`, `BLOCKED`, `NOT IMPLEMENTED`. The Evid
 | ID | Requirement | Phase | Evidence | Status |
 |---|---|---|---|---|
 | REQ-001 | Create workflows from templates: inbound email triage, invoice extraction, support-ticket classification, meeting action items, document intake, weekly report | 3 | | TODO |
-| REQ-002 | Each step declares inputs, outputs, condition, retry policy, timeout, owner and approval requirement | 2 | | TODO |
+| REQ-002 | Each step declares inputs, outputs, condition, retry policy, timeout, owner and approval requirement | 2 | `backend/app/workflows/definition.py` (`AgentStep`/`ToolStep`: inputs/args, `when`, `retry`, `timeout_seconds`, `owner`; `requires_approval` derived from the tool's side effect), `backend/app/workflows/schemas.py` (named output schemas); `tests/test_definition.py` | DONE |
 | REQ-003 | Visual workflow view; run history with each step's status and duration | 5 | | TODO |
-| REQ-004 | Versioning, draft/published state, cloning, pause/resume, manual trigger | 2 | | TODO |
+| REQ-004 | Versioning, draft/published state, cloning, pause/resume, manual trigger | 2 | `backend/app/services/workflows.py`, `backend/app/api/workflows.py` (versions, draft edit, publish with retire/rollback, clone, pause/resume/archive); `tests/test_workflows_api.py`. Manual trigger comes with the engine in Phase 3 | PARTIAL |
 
 ## B. Agent runtime
 
@@ -42,15 +42,15 @@ Status values: `TODO`, `PARTIAL`, `DONE`, `BLOCKED`, `NOT IMPLEMENTED`. The Evid
 | REQ-017 | Triggers: webhook (signature-verified), scheduled, manual, event | 3/6 | | TODO |
 | REQ-018 | Dashboard: active workflows, success/failure rate, approvals waiting, average duration, token/API usage and cost where the provider reports it | 5 | | TODO |
 | REQ-019 | Per-workflow logs, replay from safe checkpoints, exportable run reports | 3/5 | | TODO |
-| REQ-020 | Secrets only via environment variables or a secret manager; never shown in the UI | 2 | | TODO |
+| REQ-020 | Secrets only via environment variables or a secret manager; never shown in the UI | 2 | `backend/app/core/config.py` (secrets from env; production guard), `backend/.env.example`; `tests/test_platform.py::test_production_guard_rejects_default_or_short_secrets`. UI part in Phase 5 | PARTIAL |
 
 ## Data model and API
 
 | ID | Requirement | Phase | Evidence | Status |
 |---|---|---|---|---|
-| REQ-021 | Tables: users, organizations, memberships, workflows, workflow_versions, workflow_steps, workflow_runs, step_runs, tool_registry, approvals, integration_accounts, credentials_metadata, audit_events, usage_records | 2 | | TODO |
-| REQ-022 | Workflow definitions stored as versioned, schema-validated JSON; execution state and events in relational tables | 2 | | TODO |
-| REQ-023 | No raw secrets in application tables; only references and metadata | 2 | | TODO |
+| REQ-021 | Tables: users, organizations, memberships, workflows, workflow_versions, workflow_steps, workflow_runs, step_runs, tool_registry, approvals, integration_accounts, credentials_metadata, audit_events, usage_records | 2 | `backend/app/db/models.py`, `backend/alembic/versions/0001_initial_schema.py`; `tests/test_platform.py::test_migration_matches_models_and_has_required_tables`, `::test_migration_downgrades_and_upgrades_cleanly` | DONE |
+| REQ-022 | Workflow definitions stored as versioned, schema-validated JSON; execution state and events in relational tables | 2 | `workflow_versions.definition` (JSONB, validated by `WorkflowDefinition`, stored normalised with SHA-256); runs/steps/approvals/audit as relational tables in `backend/app/db/models.py`; `tests/test_workflows_api.py::test_create_stores_a_normalised_draft_with_steps` | DONE |
+| REQ-023 | No raw secrets in application tables; only references and metadata | 2 | `credentials_metadata` holds only env-var names; passwords are argon2 hashes; `tests/test_platform.py::test_no_raw_secrets_in_application_tables` | DONE |
 | REQ-024 | Endpoints: POST /workflows, /workflows/{id}/publish, /workflows/{id}/runs; GET /runs/{id}; POST /approvals/{id}/decision, /runs/{id}/cancel, /webhooks/{workflow_key}; GET /metrics | 2–6 | | TODO |
 | REQ-025 | LLM calls through provider adapters; provider, model and latency logged, prompt content not logged by default | 4 | | TODO |
 
@@ -58,7 +58,7 @@ Status values: `TODO`, `PARTIAL`, `DONE`, `BLOCKED`, `NOT IMPLEMENTED`. The Evid
 
 | ID | Requirement | Phase | Evidence | Status |
 |---|---|---|---|---|
-| REQ-026 | Multi-tenant isolation on every query and object lookup; role-based permissions | 2 | | TODO |
+| REQ-026 | Multi-tenant isolation on every query and object lookup; role-based permissions | 2 | `backend/app/api/deps.py` (`Tenant`: org from token, role re-read from membership), org-filtered lookups returning 404; `tests/test_auth_tenancy.py` (cross-tenant 404 on every workflow endpoint, revoked membership, role downgrade, 403 per role). Runs and approvals get the same checks in Phase 3 | PARTIAL |
 | REQ-027 | Human approval for side effects; dry-run default for new integrations | 3 | | TODO |
 | REQ-028 | Prompt-injection defences: content is data, not policy; allowlisted tool schemas; least privilege | 4 | | TODO |
 | REQ-029 | Cost, token, time, retry and concurrency limits per workflow and organization | 3/4 | | TODO |
