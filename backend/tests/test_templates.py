@@ -90,7 +90,9 @@ def test_golden_dry_run(api: Api, key: str) -> None:
         path = TEMPLATE_DIR / f"{key}.json"
         data = json.loads(path.read_text(encoding="utf-8"))
         data["expected"] = got
-        path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        path.write_text(
+            json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
+        )
         load_templates.cache_clear()
         pytest.skip("golden output updated; review the diff")
     assert template.get("expected"), f"{key} has no golden expected output"

@@ -311,7 +311,9 @@ def test_agent_step_retries_then_dead_letters(api: Api, monkeypatch: pytest.Monk
     class Down:
         name, model = "down", "none"
 
-        def run(self, task: str, inputs: dict[str, Any], schema: dict[str, Any]) -> ProviderReply:
+        def run(
+            self, task: str, inputs: dict[str, Any], schema: dict[str, Any], timeout: float = 60
+        ) -> ProviderReply:
             raise ProviderUnavailable("connection refused")
 
     monkeypatch.setattr(runner, "get_provider", lambda: Down())
@@ -344,7 +346,9 @@ def test_fallback_used_on_last_attempt(api: Api, monkeypatch: pytest.MonkeyPatch
     class Garbage:
         name, model = "garbage", "none"
 
-        def run(self, task: str, inputs: dict[str, Any], schema: dict[str, Any]) -> ProviderReply:
+        def run(
+            self, task: str, inputs: dict[str, Any], schema: dict[str, Any], timeout: float = 60
+        ) -> ProviderReply:
             return ProviderReply({"category": "everything", "priority": "now"})
 
     monkeypatch.setattr("app.engine.executor.get_provider", lambda: Garbage())

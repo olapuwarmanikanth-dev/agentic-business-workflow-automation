@@ -21,6 +21,7 @@ from app.api.schemas import (
     InboundEmailOut,
     IntegrationModeIn,
     IntegrationOut,
+    LlmStatusOut,
     OrgStatusOut,
 )
 from app.core.config import get_settings
@@ -82,6 +83,20 @@ def _integration_out(db: DbSession, a: IntegrationAccount) -> IntegrationOut:
             {"name": c.name, "env_var": c.env_var, "last_rotated_at": c.last_rotated_at}
             for c in creds
         ],
+    )
+
+
+@router.get("/llm", response_model=LlmStatusOut)
+def llm_status(_: CurrentTenant) -> LlmStatusOut:
+    """Which provider runs agent tasks. Never returns the key itself."""
+    s = get_settings()
+    anthropic = s.llm_provider == "anthropic"
+    return LlmStatusOut(
+        provider=s.llm_provider,
+        model=s.anthropic_model if anthropic else "deterministic-v1",
+        api_key_configured=s.anthropic_api_key is not None,
+        deterministic_fallbacks=True,
+        logs_prompt_content=s.llm_log_content,
     )
 
 

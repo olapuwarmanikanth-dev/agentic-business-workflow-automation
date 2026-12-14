@@ -281,3 +281,11 @@ class InboundEmailIn(_In):
 class InboundEmailOut(BaseModel):
     message_id: int
     run_ids: list[int]
+
+
+class LlmStatusOut(BaseModel):
+    provider: str
+    model: str
+    api_key_configured: bool
+    deterministic_fallbacks: bool
+    logs_prompt_content: bool

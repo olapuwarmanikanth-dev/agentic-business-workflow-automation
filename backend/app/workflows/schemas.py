@@ -168,6 +168,17 @@ class WeeklyReport(_Strict):
     file_name: str = Field(min_length=1, max_length=255, pattern=r"^[\w\-. ]+$")
 
 
+class Summary(_Strict):
+    summary: str = Field(min_length=1, max_length=1000)
+    key_points: list[str] = Field(max_length=8)
+
+
+class RouteDecision(_Strict):
+    queue: Queue
+    priority: Priority
+    reason: str = Field(min_length=3, max_length=300)
+
+
 class TaskSpec(BaseModel):
     output_schema: str
     fallbacks: tuple[str, ...]
@@ -182,6 +193,8 @@ OUTPUT_SCHEMAS: dict[str, type[_Strict]] = {
     "action_items": ActionItems,
     "document_intake": DocumentIntake,
     "weekly_report": WeeklyReport,
+    "summary": Summary,
+    "route_decision": RouteDecision,
 }
 
 # Each agent task has exactly one output schema and a set of deterministic fallbacks.
@@ -194,6 +207,8 @@ TASKS: dict[str, TaskSpec] = {
     "action_items": TaskSpec(output_schema="action_items", fallbacks=("line_action_items",)),
     "intake": TaskSpec(output_schema="document_intake", fallbacks=("keyword_document_intake",)),
     "report": TaskSpec(output_schema="weekly_report", fallbacks=("template_weekly_report",)),
+    "summarize": TaskSpec(output_schema="summary", fallbacks=("extractive_summary",)),
+    "route": TaskSpec(output_schema="route_decision", fallbacks=("rule_router",)),
 }
 
 

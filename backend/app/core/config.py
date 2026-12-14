@@ -11,7 +11,10 @@ DEFAULT_WEBHOOK_SECRET = "change-me-webhook-master"  # noqa: S105 - placeholder,
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    # Empty values (e.g. "ANTHROPIC_API_KEY=" copied from .env.example) mean "not set".
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", extra="ignore", env_ignore_empty=True
+    )
 
     app_env: Literal["development", "test", "production"] = "development"
     database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/wfauto"
@@ -38,6 +41,7 @@ class Settings(BaseSettings):
     anthropic_api_key: SecretStr | None = None
     anthropic_model: str = "claude-opus-5-5"
     anthropic_max_tokens: int = Field(default=4096, ge=256, le=16000)
+    llm_log_content: bool = False  # log task inputs (redacted); off by default
     # Optional, for cost estimates in usage_records. Leave unset to record tokens only.
     llm_input_usd_per_mtok: float | None = None
     llm_output_usd_per_mtok: float | None = None

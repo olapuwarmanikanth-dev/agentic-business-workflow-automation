@@ -373,6 +373,30 @@ def template_weekly_report(inputs: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+# ----------------------------------------------------------------------------- summarize
+
+
+def extractive_summary(inputs: dict[str, Any]) -> dict[str, Any]:
+    text = " ".join(_text(inputs, "text", "body", "content", "notes").split())
+    sentences = [s for s in re.split(r"(?<=[.!?])\s+", text) if s]
+    summary = " ".join(sentences[:2])[:1000]
+    points = [s[:200] for s in sentences[2:6]]
+    return {"summary": summary or text[:1000], "key_points": points}
+
+
+# --------------------------------------------------------------------------------- route
+
+
+def rule_router(inputs: dict[str, Any]) -> dict[str, Any]:
+    triage = keyword_email_classifier(inputs)
+    return {
+        "queue": triage["queue"],
+        "priority": triage["priority"],
+        "reason": f"Keywords point to a {triage['category']} request "
+        f"({triage['priority']} priority).",
+    }
+
+
 IMPLEMENTATIONS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "keyword_email_classifier": keyword_email_classifier,
     "regex_invoice_parser": regex_invoice_parser,
@@ -382,6 +406,8 @@ IMPLEMENTATIONS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "line_action_items": line_action_items,
     "keyword_document_intake": keyword_document_intake,
     "template_weekly_report": template_weekly_report,
+    "extractive_summary": extractive_summary,
+    "rule_router": rule_router,
 }
 
 # The mock provider answers each task with its (first) deterministic implementation.
@@ -394,4 +420,6 @@ MOCK_FOR_TASK: dict[str, str] = {
     "action_items": "line_action_items",
     "intake": "keyword_document_intake",
     "report": "template_weekly_report",
+    "summarize": "extractive_summary",
+    "route": "rule_router",
 }

@@ -7,14 +7,17 @@ deterministic implementation instead of failing.
 
 from __future__ import annotations
 
+import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any, Protocol
 
 from pydantic import ValidationError
 
+from app.core.config import get_settings
 from app.engine.errors import PermanentError, TransientError
 from app.llm.deterministic import IMPLEMENTATIONS, MOCK_FOR_TASK, TaskInputError
 from app.workflows.schemas import OUTPUT_SCHEMAS, TASKS
@@ -40,7 +43,11 @@ class Provider(Protocol):
     model: str
 
     def run(
-        self, task: str, inputs: dict[str, Any], output_schema: dict[str, Any]
+        self,
+        task: str,
+        inputs: dict[str, Any],
+        output_schema: dict[str, Any],
+        timeout: float = 60.0,
     ) -> ProviderReply: ...
 
 
@@ -51,7 +58,11 @@ class MockProvider:
     model = "deterministic-v1"
 
     def run(
-        self, task: str, inputs: dict[str, Any], output_schema: dict[str, Any]
+        self,
+        task: str,
+        inputs: dict[str, Any],
+        output_schema: dict[str, Any],
+        timeout: float = 60.0,
     ) -> ProviderReply:
         return ProviderReply(IMPLEMENTATIONS[MOCK_FOR_TASK[task]](inputs))
 
@@ -69,6 +80,7 @@ class TaskResult:
     fallback_reason: str | None = None
 
 
+logger = logging.getLogger(__name__)
 _pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="agent-task")
 
 
@@ -103,8 +115,10 @@ def run_agent_task(
     start = time.perf_counter()
     reason: str
     try:
-        reply = _pool.submit(provider.run, task, inputs, schema).result(timeout=timeout_seconds)
+        future = _pool.submit(provider.run, task, inputs, schema, timeout_seconds)
+        reply = future.result(timeout=timeout_seconds + 1)
         output = _validate(task, reply.data)
+        _log(provider, task, start, reply.input_tokens, reply.output_tokens, None, inputs)
         return TaskResult(
             output=output,
             provider=provider.name,
@@ -124,6 +138,7 @@ def run_agent_task(
     except InvalidOutput as exc:
         reason = str(exc)
 
+    _log(provider, task, start, 0, 0, reason, inputs)
     if fallback and last_attempt:
         output = _fallback(fallback, task, inputs)
         return TaskResult(
@@ -140,6 +155,40 @@ def run_agent_task(
     raise TransientError(reason)
 
 
+def _log(
+    provider: Provider,
+    task: str,
+    start: float,
+    input_tokens: int,
+    output_tokens: int,
+    error: str | None,
+    inputs: dict[str, Any],
+) -> None:
+    """Provider, model, latency and token counts. The prompt content is not logged unless
+    LLM_LOG_CONTENT=true (and even then the log formatter redacts personal data)."""
+    extra: dict[str, Any] = {
+        "provider": provider.name,
+        "model": provider.model,
+        "task": task,
+        "latency_ms": int((time.perf_counter() - start) * 1000),
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "error": error,
+    }
+    if get_settings().llm_log_content:
+        extra["inputs"] = inputs
+    logger.info("llm call", extra=extra)
+
+
+@lru_cache
+def _anthropic() -> Provider:
+    from app.llm.anthropic_provider import AnthropicProvider
+
+    return AnthropicProvider(get_settings())
+
+
 def get_provider() -> Provider:
-    """The configured provider. Phase 4 adds the Anthropic adapter."""
+    """The configured provider: ``mock`` (default, offline) or ``anthropic``."""
+    if get_settings().llm_provider == "anthropic":
+        return _anthropic()
     return MockProvider()

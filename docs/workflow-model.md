@@ -65,6 +65,27 @@ A workflow has many immutable **versions**. Exactly one version can be published
 
 An agent never executes anything. It returns data. The `recommend` task can propose a tool and arguments, but the proposal is only used by a following `tool` step whose `tool` is `$.steps.<id>.output.tool` and whose `allowed_tools` list contains it. That step then goes through schema validation and approval like any other.
 
+### Agent tasks and providers
+
+| Task | Output schema | Deterministic fallback |
+|---|---|---|
+| `classify` | `email_triage` (category, priority, sentiment, queue, summary, confidence) | `keyword_email_classifier` |
+| `extract` | `invoice_fields` | `regex_invoice_parser` |
+| `summarize` | `summary` | `extractive_summary` |
+| `draft` | `reply_draft` | `template_reply` |
+| `route` | `route_decision` (queue, priority, reason) | `rule_router` |
+| `recommend` | `next_action` (a proposal only) | `rule_next_action` |
+| `score` | `lead_score` | `rule_lead_scorer` |
+| `action_items` | `action_items` | `line_action_items` |
+| `intake` | `document_intake` | `keyword_document_intake` |
+| `report` | `weekly_report` | `template_weekly_report` |
+
+- `LLM_PROVIDER=mock` (default) answers every task with its deterministic rule: no key, no network, reproducible golden outputs.
+- `LLM_PROVIDER=anthropic` makes one Messages API call per attempt with a fixed system prompt per task, the inputs as a JSON document inside `<task_input>` tags, structured output constrained to the task schema (unsupported keywords are stripped and enforced by Pydantic instead), `effort: low`, server-side refusal fallbacks, and no tools. The adapter is tested through the real SDK with a mocked HTTP transport; it has not been run against the live API in this project.
+- Every answer is validated by Pydantic. A rate limit, timeout, 5xx, refusal, truncated or schema-violating answer fails the attempt as a transient error. On the step's last attempt, a step with a `fallback` uses the deterministic rule instead, and the step run records `used_fallback` and the reason.
+- Each attempt writes a `usage_records` row (provider, model, tokens, latency, fallback). Cost is recorded only when `LLM_INPUT_USD_PER_MTOK` and `LLM_OUTPUT_USD_PER_MTOK` are set; the daily cost budget therefore only applies when they are. The token budget always applies.
+- Logs carry provider, model, task, latency and token counts. Task inputs are logged only with `LLM_LOG_CONTENT=true`, and then through the redacting formatter.
+
 ## 3. Run state machine
 
 ```mermaid
