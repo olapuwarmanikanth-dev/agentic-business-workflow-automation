@@ -1,0 +1,164 @@
+{
+  "key": "inbound-email-triage",
+  "name": "Inbound email triage",
+  "description": "Classify each inbound email, open a ticket for billing, refund, technical and account issues, and reply to the sender. The ticket and the reply each wait for approval.",
+  "definition": {
+    "schema_version": "1.0",
+    "name": "Inbound email triage",
+    "description": "Classify inbound email, open a ticket when needed, reply to the sender.",
+    "trigger": {
+      "type": "event",
+      "event": "email.received"
+    },
+    "input_schema": "email_message",
+    "permissions": [
+      "write:ticket",
+      "send:email"
+    ],
+    "limits": {
+      "max_run_seconds": 300,
+      "max_llm_calls": 4,
+      "max_tokens": 20000,
+      "max_cost_usd": 0.5
+    },
+    "steps": [
+      {
+        "id": "classify",
+        "kind": "agent",
+        "task": "classify",
+        "output_schema": "email_triage",
+        "inputs": {
+          "subject": "$.trigger.subject",
+          "body": "$.trigger.body",
+          "from": "$.trigger.from"
+        },
+        "fallback": "keyword_email_classifier",
+        "owner": "support-lead",
+        "retry": {
+          "max_attempts": 3,
+          "backoff_seconds": 2
+        },
+        "timeout_seconds": 30
+      },
+      {
+        "id": "open_ticket",
+        "kind": "tool",
+        "tool": "ticketing.create_ticket",
+        "owner": "support-lead",
+        "when": {
+          "path": "$.steps.classify.output.category",
+          "op": "in",
+          "value": [
+            "billing",
+            "refund",
+            "technical",
+            "account"
+          ]
+        },
+        "args": {
+          "title": "$.steps.classify.output.summary",
+          "description": "$.trigger.body",
+          "priority": "$.steps.classify.output.priority",
+          "queue": "$.steps.classify.output.queue",
+          "customer_email": "$.trigger.from"
+        }
+      },
+      {
+        "id": "draft_reply",
+        "kind": "agent",
+        "task": "draft",
+        "output_schema": "reply_draft",
+        "when": {
+          "path": "$.steps.classify.output.category",
+          "op": "ne",
+          "value": "spam"
+        },
+        "inputs": {
+          "category": "$.steps.classify.output.category",
+          "sentiment": "$.steps.classify.output.sentiment",
+          "summary": "$.steps.classify.output.summary",
+          "subject": "$.trigger.subject"
+        },
+        "fallback": "template_reply",
+        "owner": "support-lead"
+      },
+      {
+        "id": "send_reply",
+        "kind": "tool",
+        "tool": "email.send",
+        "owner": "support-lead",
+        "when": {
+          "path": "$.steps.classify.output.category",
+          "op": "ne",
+          "value": "spam"
+        },
+        "args": {
+          "to": "$.trigger.from",
+          "subject": "$.steps.draft_reply.output.subject",
+          "body": "$.steps.draft_reply.output.body"
+        }
+      }
+    ]
+  },
+  "sample_input": {
+    "from": "dana.lee@example.com",
+    "subject": "Charged twice for invoice INV-2026-0042",
+    "body": "Hello, I was charged twice for my December invoice INV-2026-0042. This is the third time this has happened and it is unacceptable. Please fix the payment and refund the duplicate charge."
+  },
+  "expected": {
+    "status": "succeeded",
+    "steps": {
+      "classify": {
+        "status": "succeeded",
+        "output": {
+          "queue": "billing",
+          "summary": "Billing request: Charged twice for invoice INV-2026-0042",
+          "category": "billing",
+          "priority": "high",
+          "sentiment": "negative",
+          "confidence": 0.85
+        }
+      },
+      "open_ticket": {
+        "status": "succeeded",
+        "output": {
+          "dry_run": true,
+          "ticket_id": null,
+          "would_execute": {
+            "args": {
+              "queue": "billing",
+              "title": "Billing request: Charged twice for invoice INV-2026-0042",
+              "priority": "high",
+              "description": "Hello, I was charged twice for my December invoice INV-2026-0042. This is the third time this has happened and it is unacceptable. Please fix the payment and refund the duplicate charge.",
+              "customer_email": "dana.lee@example.com"
+            },
+            "tool": "ticketing.create_ticket"
+          }
+        }
+      },
+      "draft_reply": {
+        "status": "succeeded",
+        "output": {
+          "body": "Hello,\n\nWe are sorry for the trouble, and thank you for your patience. Our billing team has opened a ticket and will review the charge within one business day.\n\nBest regards,\nSupport team",
+          "tone": "apologetic",
+          "subject": "Re: Charged twice for invoice INV-2026-0042"
+        }
+      },
+      "send_reply": {
+        "status": "succeeded",
+        "output": {
+          "dry_run": true,
+          "message_id": null,
+          "would_execute": {
+            "args": {
+              "to": "dana.lee@example.com",
+              "body": "Hello,\n\nWe are sorry for the trouble, and thank you for your patience. Our billing team has opened a ticket and will review the charge within one business day.\n\nBest regards,\nSupport team",
+              "subject": "Re: Charged twice for invoice INV-2026-0042"
+            },
+            "tool": "email.send"
+          }
+        }
+      }
+    }
+  }
+}

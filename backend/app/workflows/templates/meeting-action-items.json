@@ -1,0 +1,122 @@
+{
+  "key": "meeting-action-items",
+  "name": "Meeting action items",
+  "description": "Extract owners, tasks and due dates from meeting notes and email the list to the organizer.",
+  "definition": {
+    "schema_version": "1.0",
+    "name": "Meeting action items",
+    "description": "Extract action items from notes and email them to the organizer.",
+    "trigger": {
+      "type": "manual"
+    },
+    "input_schema": "meeting_notes",
+    "permissions": [
+      "compute",
+      "send:email"
+    ],
+    "limits": {
+      "max_run_seconds": 300,
+      "max_llm_calls": 3,
+      "max_tokens": 20000,
+      "max_cost_usd": 0.5
+    },
+    "steps": [
+      {
+        "id": "extract_actions",
+        "kind": "agent",
+        "task": "action_items",
+        "output_schema": "action_items",
+        "inputs": {
+          "title": "$.trigger.title",
+          "notes": "$.trigger.notes"
+        },
+        "fallback": "line_action_items",
+        "owner": "project-office"
+      },
+      {
+        "id": "subject",
+        "kind": "tool",
+        "tool": "compute.render_template",
+        "args": {
+          "template": "Action items: $title ($date)",
+          "values": {
+            "title": "$.trigger.title",
+            "date": "$.trigger.meeting_date"
+          }
+        }
+      },
+      {
+        "id": "send_summary",
+        "kind": "tool",
+        "tool": "email.send",
+        "owner": "project-office",
+        "args": {
+          "to": "$.trigger.organizer_email",
+          "subject": "$.steps.subject.output.text",
+          "body": "$.steps.extract_actions.output.email_body"
+        }
+      }
+    ]
+  },
+  "sample_input": {
+    "title": "Q1 rollout planning",
+    "meeting_date": "2026-12-10",
+    "organizer_email": "priya.shah@example.com",
+    "attendees": [
+      "Priya Shah",
+      "Marco Rossi",
+      "Lena Fischer"
+    ],
+    "notes": "Discussed the Q1 rollout plan and budget.\nACTION: Priya - send the revised budget to finance (due 2026-12-18)\nMarco will update the rollout plan by 2026-12-20\n- TODO: Lena - book the training room\nNext meeting in two weeks."
+  },
+  "expected": {
+    "status": "succeeded",
+    "steps": {
+      "extract_actions": {
+        "status": "succeeded",
+        "output": {
+          "items": [
+            {
+              "task": "send the revised budget to finance",
+              "owner": "Priya",
+              "due_date": "2026-12-18"
+            },
+            {
+              "task": "update the rollout plan",
+              "owner": "Marco",
+              "due_date": "2026-12-20"
+            },
+            {
+              "task": "book the training room",
+              "owner": "Lena",
+              "due_date": null
+            }
+          ],
+          "summary": "3 action items from Q1 rollout planning",
+          "email_body": "Hello,\n\nAction items from Q1 rollout planning:\n\n- Priya: send the revised budget to finance (due 2026-12-18)\n- Marco: update the rollout plan (due 2026-12-20)\n- Lena: book the training room\n\nThis summary was generated automatically from the meeting notes."
+        }
+      },
+      "subject": {
+        "status": "succeeded",
+        "output": {
+          "text": "Action items: Q1 rollout planning (2026-12-10)"
+        }
+      },
+      "send_summary": {
+        "status": "succeeded",
+        "output": {
+          "dry_run": true,
+          "message_id": null,
+          "would_execute": {
+            "args": {
+              "to": "priya.shah@example.com",
+              "body": "Hello,\n\nAction items from Q1 rollout planning:\n\n- Priya: send the revised budget to finance (due 2026-12-18)\n- Marco: update the rollout plan (due 2026-12-20)\n- Lena: book the training room\n\nThis summary was generated automatically from the meeting notes.",
+              "subject": "Action items: Q1 rollout planning (2026-12-10)"
+            },
+            "tool": "email.send"
+          }
+        }
+      }
+    }
+  }
+}

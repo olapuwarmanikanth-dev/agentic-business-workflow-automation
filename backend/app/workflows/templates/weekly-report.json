@@ -1,0 +1,143 @@
+{
+  "key": "weekly-report",
+  "name": "Weekly support report",
+  "description": "Every week, count helpdesk tickets, write a short report with highlights and risks, file it, and email it to the operations manager.",
+  "definition": {
+    "schema_version": "1.0",
+    "name": "Weekly support report",
+    "description": "Summarise last week's tickets, file the report and email it.",
+    "trigger": {
+      "type": "schedule",
+      "every_minutes": 10080
+    },
+    "input_schema": "none",
+    "permissions": [
+      "read:tickets",
+      "write:files",
+      "send:email"
+    ],
+    "limits": {
+      "max_run_seconds": 300,
+      "max_llm_calls": 3,
+      "max_tokens": 20000,
+      "max_cost_usd": 0.5
+    },
+    "steps": [
+      {
+        "id": "stats",
+        "kind": "tool",
+        "tool": "ticketing.weekly_stats",
+        "args": {
+          "days": 7
+        }
+      },
+      {
+        "id": "write_report",
+        "kind": "agent",
+        "task": "report",
+        "output_schema": "weekly_report",
+        "inputs": {
+          "stats": "$.steps.stats.output"
+        },
+        "fallback": "template_weekly_report",
+        "owner": "ops-manager"
+      },
+      {
+        "id": "file_report",
+        "kind": "tool",
+        "tool": "files.store_document",
+        "owner": "ops-manager",
+        "args": {
+          "name": "$.steps.write_report.output.file_name",
+          "content": "$.steps.write_report.output.body"
+        }
+      },
+      {
+        "id": "email_report",
+        "kind": "tool",
+        "tool": "email.send",
+        "owner": "ops-manager",
+        "args": {
+          "to": "ops-manager@example.com",
+          "subject": "$.steps.write_report.output.headline",
+          "body": "$.steps.write_report.output.body"
+        }
+      }
+    ]
+  },
+  "sample_input": {},
+  "expected": {
+    "status": "succeeded",
+    "steps": {
+      "stats": {
+        "status": "succeeded",
+        "output": {
+          "days": 7,
+          "opened": 4,
+          "by_queue": {
+            "account": 1,
+            "billing": 1,
+            "general": 1,
+            "technical": 1
+          },
+          "by_status": {
+            "open": 2,
+            "pending": 1,
+            "resolved": 1
+          },
+          "by_priority": {
+            "low": 1,
+            "high": 1,
+            "normal": 1,
+            "urgent": 1
+          }
+        }
+      },
+      "write_report": {
+        "status": "succeeded",
+        "output": {
+          "body": "Weekly support report\n\nHighlights:\n- 4 tickets opened in the last 7 days\n- Tickets were spread evenly across 4 queues\n- 1 ticket resolved\n\nRisks:\n- 2 high or urgent tickets need attention\n\nBy priority: high: 1, low: 1, normal: 1, urgent: 1\nBy queue: account: 1, billing: 1, general: 1, technical: 1\nBy status: open: 2, pending: 1, resolved: 1",
+          "risks": [
+            "2 high or urgent tickets need attention"
+          ],
+          "headline": "Support week: 4 tickets opened, 1 risk flagged",
+          "file_name": "weekly-report-last-7-days.txt",
+          "highlights": [
+            "4 tickets opened in the last 7 days",
+            "Tickets were spread evenly across 4 queues",
+            "1 ticket resolved"
+          ]
+        }
+      },
+      "file_report": {
+        "status": "succeeded",
+        "output": {
+          "dry_run": true,
+          "file_id": null,
+          "would_execute": {
+            "args": {
+              "name": "weekly-report-last-7-days.txt",
+              "content": "Weekly support report\n\nHighlights:\n- 4 tickets opened in the last 7 days\n- Tickets were spread evenly across 4 queues\n- 1 ticket resolved\n\nRisks:\n- 2 high or urgent tickets need attention\n\nBy priority: high: 1, low: 1, normal: 1, urgent: 1\nBy queue: account: 1, billing: 1, general: 1, technical: 1\nBy status: open: 2, pending: 1, resolved: 1"
+            },
+            "tool": "files.store_document"
+          }
+        }
+      },
+      "email_report": {
+        "status": "succeeded",
+        "output": {
+          "dry_run": true,
+          "message_id": null,
+          "would_execute": {
+            "args": {
+              "to": "ops-manager@example.com",
+              "body": "Weekly support report\n\nHighlights:\n- 4 tickets opened in the last 7 days\n- Tickets were spread evenly across 4 queues\n- 1 ticket resolved\n\nRisks:\n- 2 high or urgent tickets need attention\n\nBy priority: high: 1, low: 1, normal: 1, urgent: 1\nBy queue: account: 1, billing: 1, general: 1, technical: 1\nBy status: open: 2, pending: 1, resolved: 1",
+              "subject": "Support week: 4 tickets opened, 1 risk flagged"
+            },
+            "tool": "email.send"
+          }
+        }
+      }
+    }
+  }
+}

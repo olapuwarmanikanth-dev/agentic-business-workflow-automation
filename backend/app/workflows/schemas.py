@@ -38,7 +38,9 @@ class EmailMessage(_Strict):
 class InvoiceDocument(_Strict):
     document_name: str = Field(min_length=1, max_length=255)
     content: str = Field(min_length=1, max_length=50_000)
-    submitted_by: str | None = EmailStr
+    submitted_by: str | None = Field(
+        default=None, min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+    )
 
 
 class SupportTicket(_Strict):
@@ -64,6 +66,20 @@ class RefundRequest(_Strict):
     reason: str = Field(min_length=3, max_length=2000)
 
 
+class MeetingNotes(_Strict):
+    title: str = Field(min_length=1, max_length=200)
+    meeting_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    organizer_email: str = EmailStr
+    attendees: list[str] = Field(default_factory=list, max_length=50)
+    notes: str = Field(min_length=1, max_length=20_000)
+
+
+class DocumentUpload(_Strict):
+    document_name: str = Field(min_length=1, max_length=255, pattern=r"^[\w\-. ]+$")
+    content: str = Field(min_length=1, max_length=50_000)
+    submitted_by: str = EmailStr
+
+
 INPUT_SCHEMAS: dict[str, type[_Strict]] = {
     "none": NoInput,
     "email_message": EmailMessage,
@@ -71,6 +87,8 @@ INPUT_SCHEMAS: dict[str, type[_Strict]] = {
     "support_ticket": SupportTicket,
     "lead_form": LeadForm,
     "refund_request": RefundRequest,
+    "meeting_notes": MeetingNotes,
+    "document_upload": DocumentUpload,
 }
 
 
@@ -78,6 +96,7 @@ INPUT_SCHEMAS: dict[str, type[_Strict]] = {
 
 Category = Literal["billing", "refund", "technical", "account", "sales", "spam", "other"]
 Priority = Literal["low", "normal", "high", "urgent"]
+Queue = Literal["billing", "technical", "account", "general"]
 
 
 class EmailTriage(_Strict):
@@ -85,6 +104,7 @@ class EmailTriage(_Strict):
     priority: Priority
     summary: str = Field(min_length=3, max_length=200)
     sentiment: Literal["negative", "neutral", "positive"]
+    queue: Queue
     confidence: float = Field(ge=0, le=1)
 
 
@@ -119,6 +139,35 @@ class NextAction(_Strict):
     confidence: float = Field(ge=0, le=1)
 
 
+class ActionItem(_Strict):
+    owner: str = Field(min_length=1, max_length=80)
+    task: str = Field(min_length=3, max_length=300)
+    due_date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+
+
+class ActionItems(_Strict):
+    summary: str = Field(min_length=3, max_length=300)
+    items: list[ActionItem] = Field(max_length=30)
+    email_body: str = Field(min_length=1, max_length=5000)
+
+
+class DocumentIntake(_Strict):
+    doc_type: Literal["invoice", "contract", "resume", "policy", "other"]
+    title: str = Field(min_length=1, max_length=200)
+    summary: str = Field(min_length=1, max_length=500)
+    contains_personal_data: bool
+    needs_review: bool
+    confidence: float = Field(ge=0, le=1)
+
+
+class WeeklyReport(_Strict):
+    headline: str = Field(min_length=3, max_length=200)
+    highlights: list[str] = Field(max_length=10)
+    risks: list[str] = Field(max_length=10)
+    body: str = Field(min_length=1, max_length=8000)
+    file_name: str = Field(min_length=1, max_length=255, pattern=r"^[\w\-. ]+$")
+
+
 class TaskSpec(BaseModel):
     output_schema: str
     fallbacks: tuple[str, ...]
@@ -130,6 +179,9 @@ OUTPUT_SCHEMAS: dict[str, type[_Strict]] = {
     "reply_draft": ReplyDraft,
     "lead_score": LeadScore,
     "next_action": NextAction,
+    "action_items": ActionItems,
+    "document_intake": DocumentIntake,
+    "weekly_report": WeeklyReport,
 }
 
 # Each agent task has exactly one output schema and a set of deterministic fallbacks.
@@ -139,6 +191,9 @@ TASKS: dict[str, TaskSpec] = {
     "draft": TaskSpec(output_schema="reply_draft", fallbacks=("template_reply",)),
     "score": TaskSpec(output_schema="lead_score", fallbacks=("rule_lead_scorer",)),
     "recommend": TaskSpec(output_schema="next_action", fallbacks=("rule_next_action",)),
+    "action_items": TaskSpec(output_schema="action_items", fallbacks=("line_action_items",)),
+    "intake": TaskSpec(output_schema="document_intake", fallbacks=("keyword_document_intake",)),
+    "report": TaskSpec(output_schema="weekly_report", fallbacks=("template_weekly_report",)),
 }
 
 

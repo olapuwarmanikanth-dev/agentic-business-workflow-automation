@@ -1,0 +1,112 @@
+{
+  "key": "support-ticket-classification",
+  "name": "Support ticket classification",
+  "description": "Classify an incoming support request, look the customer up in the CRM, and open a routed, prioritised ticket.",
+  "definition": {
+    "schema_version": "1.0",
+    "name": "Support ticket classification",
+    "description": "Classify a support request, check the CRM, open a routed ticket.",
+    "trigger": {
+      "type": "webhook"
+    },
+    "input_schema": "support_ticket",
+    "permissions": [
+      "read:crm",
+      "write:ticket"
+    ],
+    "limits": {
+      "max_run_seconds": 300,
+      "max_llm_calls": 3,
+      "max_tokens": 20000,
+      "max_cost_usd": 0.5
+    },
+    "steps": [
+      {
+        "id": "classify",
+        "kind": "agent",
+        "task": "classify",
+        "output_schema": "email_triage",
+        "inputs": {
+          "subject": "$.trigger.subject",
+          "body": "$.trigger.description"
+        },
+        "fallback": "keyword_email_classifier",
+        "owner": "support-lead"
+      },
+      {
+        "id": "lookup",
+        "kind": "tool",
+        "tool": "crm.find_contact",
+        "args": {
+          "email": "$.trigger.customer_email"
+        }
+      },
+      {
+        "id": "open_ticket",
+        "kind": "tool",
+        "tool": "ticketing.create_ticket",
+        "owner": "support-lead",
+        "when": {
+          "path": "$.steps.classify.output.category",
+          "op": "ne",
+          "value": "spam"
+        },
+        "args": {
+          "title": "$.steps.classify.output.summary",
+          "description": "$.trigger.description",
+          "priority": "$.steps.classify.output.priority",
+          "queue": "$.steps.classify.output.queue",
+          "customer_email": "$.trigger.customer_email"
+        }
+      }
+    ]
+  },
+  "sample_input": {
+    "customer_email": "ops@contoso.example",
+    "subject": "Dashboard returns error 500",
+    "description": "Since this morning our dashboard shows error 500 for every user. This is urgent: our whole team is blocked.",
+    "plan": "enterprise"
+  },
+  "expected": {
+    "status": "succeeded",
+    "steps": {
+      "classify": {
+        "status": "succeeded",
+        "output": {
+          "queue": "technical",
+          "summary": "Technical request: Dashboard returns error 500",
+          "category": "technical",
+          "priority": "urgent",
+          "sentiment": "neutral",
+          "confidence": 0.75
+        }
+      },
+      "lookup": {
+        "status": "succeeded",
+        "output": {
+          "name": "Contoso Operations",
+          "tier": "enterprise",
+          "found": true,
+          "company": "Contoso Ltd"
+        }
+      },
+      "open_ticket": {
+        "status": "succeeded",
+        "output": {
+          "dry_run": true,
+          "ticket_id": null,
+          "would_execute": {
+            "args": {
+              "queue": "technical",
+              "title": "Technical request: Dashboard returns error 500",
+              "priority": "urgent",
+              "description": "Since this morning our dashboard shows error 500 for every user. This is urgent: our whole team is blocked.",
+              "customer_email": "ops@contoso.example"
+            },
+            "tool": "ticketing.create_ticket"
+          }
+        }
+      }
+    }
+  }
+}

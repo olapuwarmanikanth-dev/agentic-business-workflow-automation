@@ -17,14 +17,16 @@ Scopes:
 
 | Scope | Side effect | Tools |
 |---|---|---|
-| `compute` | no | deterministic helpers (template render, keyword classifier, invoice parser) |
+| `compute` | no | `compute.render_template` (`$placeholder` substitution only, no code) |
 | `read:email` | no | `email.read_message` |
 | `read:crm` | no | `crm.find_contact` |
 | `read:files` | no | `files.read_document` |
+| `read:tickets` | no | `ticketing.weekly_stats` |
 | `write:ticket` | yes | `ticketing.create_ticket`, `ticketing.update_ticket` |
 | `send:email` | yes | `email.send` |
 | `write:crm` | yes | `crm.update_contact` |
 | `issue:refund` | yes | `crm.issue_refund` (mock) |
+| `write:files` | yes | `files.store_document` |
 | `delete:files` | yes | `files.delete_document` |
 
 A tool call is executed only when all of these hold:

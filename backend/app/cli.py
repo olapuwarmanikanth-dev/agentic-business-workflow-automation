@@ -4,11 +4,14 @@ Usage (from backend/):
     python -m app.cli migrate
     python -m app.cli seed
     python -m app.cli reset-db --yes
+    python -m app.cli worker            # run the queue worker until Ctrl+C
+    python -m app.cli worker --drain    # process what is due, then exit
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import sys
 
 
@@ -37,6 +40,25 @@ def cmd_reset_db(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_worker(args: argparse.Namespace) -> int:
+    from app.core.config import get_settings
+    from app.core.logging import configure_logging
+    from app.db.session import get_sessionmaker
+    from app.engine.queue import drain, run_worker
+    from app.engine.scheduler import enqueue_due_schedules
+
+    configure_logging(get_settings().log_level)
+    maker = get_sessionmaker()
+    if args.drain:
+        with maker() as db:
+            enqueue_due_schedules(db)
+        print(f"processed {drain(maker)} run claim(s)")
+        return 0
+    with contextlib.suppress(KeyboardInterrupt):
+        run_worker(maker)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="wf-automation")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -48,6 +70,10 @@ def main(argv: list[str] | None = None) -> int:
     reset = sub.add_parser("reset-db", help="drop and recreate schema via Alembic, then seed")
     reset.add_argument("--yes", action="store_true")
     reset.set_defaults(func=cmd_reset_db)
+
+    worker = sub.add_parser("worker", help="run the queue worker")
+    worker.add_argument("--drain", action="store_true", help="process due runs, then exit")
+    worker.set_defaults(func=cmd_worker)
 
     args = parser.parse_args(argv)
     result: int = args.func(args)

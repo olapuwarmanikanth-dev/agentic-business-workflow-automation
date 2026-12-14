@@ -2,7 +2,10 @@
 
 Two synthetic organizations, so tenant isolation can be demonstrated:
 
-* **Northwind Demo** (``northwind``): one user per role, all four mock connectors.
+* **Northwind Demo** (``northwind``): one user per role, all four mock connectors, and a little
+  synthetic sandbox data (CRM contacts, helpdesk tickets). Its email, ticketing and file
+  connectors are switched to ``sandbox`` so the approval flow can be demonstrated; CRM stays in
+  ``dry_run``, the default for every new integration.
 * **Globex Sandbox** (``globex``): its own admin and a narrower scope policy. The Northwind
   admin is also a viewer here, to demonstrate switching organizations.
 
@@ -25,6 +28,8 @@ from app.db.models import (
     CredentialMetadata,
     IntegrationAccount,
     Membership,
+    MockCrmContact,
+    MockTicket,
     Organization,
     ToolRegistryEntry,
     User,
@@ -56,6 +61,23 @@ CONNECTOR_ACCOUNTS = [
     ("crm", "CRM (mock)", "MOCK_CRM_API_KEY"),
     ("ticketing", "Helpdesk (mock)", "MOCK_TICKETING_API_KEY"),
     ("files", "Document storage (mock)", "MOCK_FILES_API_KEY"),
+]
+
+
+# Demo choice for Northwind only (see module docstring). New accounts default to dry_run.
+DEMO_SANDBOX_CONNECTORS = {"northwind": ("email", "ticketing", "files")}
+CRM_CONTACTS = [
+    # email, name, company, tier (all synthetic; example.* domains are reserved)
+    ("dana.lee@example.com", "Dana Lee", "Lee Design Studio", "standard"),
+    ("ops@contoso.example", "Contoso Operations", "Contoso Ltd", "enterprise"),
+    ("sam.ortiz@example.org", "Sam Ortiz", "Ortiz Logistics", "priority"),
+]
+DEMO_TICKETS = [
+    # title, priority, queue, status
+    ("Cannot download last month's invoice", "normal", "billing", "resolved"),
+    ("API returns timeout for bulk export", "high", "technical", "open"),
+    ("Locked out after password reset", "urgent", "account", "open"),
+    ("Question about annual plan pricing", "low", "general", "pending"),
 ]
 
 
@@ -111,6 +133,7 @@ def seed_users(db: Session, orgs: dict[str, Organization], password: str) -> Non
 
 
 def seed_integrations(db: Session, org: Organization) -> None:
+    sandbox = DEMO_SANDBOX_CONNECTORS.get(org.slug, ())
     for connector, name, env_var in CONNECTOR_ACCOUNTS:
         account = db.scalar(
             select(IntegrationAccount).where(
@@ -120,7 +143,10 @@ def seed_integrations(db: Session, org: Organization) -> None:
         )
         if account is None:
             account = IntegrationAccount(
-                organization_id=org.id, connector=connector, name=name, mode="dry_run"
+                organization_id=org.id,
+                connector=connector,
+                name=name,
+                mode="sandbox" if connector in sandbox else "dry_run",
             )
             db.add(account)
             db.flush()
@@ -131,12 +157,42 @@ def seed_integrations(db: Session, org: Organization) -> None:
             )
 
 
+def seed_sandbox_data(db: Session, org: Organization) -> None:
+    """Synthetic CRM contacts and helpdesk tickets, once per organization."""
+    has_contacts = db.scalar(
+        select(MockCrmContact.id).where(MockCrmContact.organization_id == org.id).limit(1)
+    )
+    if has_contacts is None:
+        for email, name, company, tier in CRM_CONTACTS:
+            db.add(
+                MockCrmContact(
+                    organization_id=org.id, email=email, name=name, company=company, tier=tier
+                )
+            )
+    has_tickets = db.scalar(
+        select(MockTicket.id).where(MockTicket.organization_id == org.id).limit(1)
+    )
+    if has_tickets is None:
+        for title, priority, queue, status in DEMO_TICKETS:
+            db.add(
+                MockTicket(
+                    organization_id=org.id,
+                    title=title,
+                    priority=priority,
+                    queue=queue,
+                    status=status,
+                    customer_email=CRM_CONTACTS[0][0],
+                )
+            )
+
+
 def seed_base(db: Session, password: str) -> dict[str, Organization]:
     seed_tool_registry(db)
     orgs = seed_organizations(db)
     seed_users(db, orgs, password)
     for org in orgs.values():
         seed_integrations(db, org)
+    seed_sandbox_data(db, orgs["northwind"])
     return orgs
 
 
@@ -149,7 +205,10 @@ def seed_all(demo_password: str | None = None) -> None:
         seed_base(db, password)
         db.commit()
     logger.info("seed complete")
-    print("seed complete: tool registry, 2 organizations, demo users, mock integration accounts")
+    print(
+        "seed complete: tool registry, 2 organizations, demo users, "
+        "mock integration accounts, sandbox CRM contacts and tickets"
+    )
 
 
 def reset_database() -> None:

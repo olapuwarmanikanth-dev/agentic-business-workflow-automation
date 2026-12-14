@@ -1,0 +1,118 @@
+{
+  "key": "document-intake",
+  "name": "Document intake",
+  "description": "Classify an uploaded document, store it, and open a review ticket for contracts or documents with personal data.",
+  "definition": {
+    "schema_version": "1.0",
+    "name": "Document intake",
+    "description": "Classify and store a document; open a review ticket when needed.",
+    "trigger": {
+      "type": "manual"
+    },
+    "input_schema": "document_upload",
+    "permissions": [
+      "write:files",
+      "write:ticket"
+    ],
+    "limits": {
+      "max_run_seconds": 300,
+      "max_llm_calls": 3,
+      "max_tokens": 20000,
+      "max_cost_usd": 0.5
+    },
+    "steps": [
+      {
+        "id": "classify_doc",
+        "kind": "agent",
+        "task": "intake",
+        "output_schema": "document_intake",
+        "inputs": {
+          "content": "$.trigger.content",
+          "document_name": "$.trigger.document_name"
+        },
+        "fallback": "keyword_document_intake",
+        "owner": "records-team"
+      },
+      {
+        "id": "store",
+        "kind": "tool",
+        "tool": "files.store_document",
+        "owner": "records-team",
+        "args": {
+          "name": "$.trigger.document_name",
+          "content": "$.trigger.content"
+        }
+      },
+      {
+        "id": "review_ticket",
+        "kind": "tool",
+        "tool": "ticketing.create_ticket",
+        "owner": "records-team",
+        "when": {
+          "path": "$.steps.classify_doc.output.needs_review",
+          "op": "eq",
+          "value": true
+        },
+        "args": {
+          "title": "$.steps.classify_doc.output.title",
+          "description": "$.steps.classify_doc.output.summary",
+          "priority": "normal",
+          "queue": "general",
+          "customer_email": "$.trigger.submitted_by"
+        }
+      }
+    ]
+  },
+  "sample_input": {
+    "document_name": "services-agreement-contoso.txt",
+    "submitted_by": "legal.ops@example.com",
+    "content": "Master Services Agreement\nThis agreement is made between Northwind Traders and Contoso Ltd (the parties). The term of this agreement is 12 months from the effective date. Notices go to legal@contoso.example. Signature: ______"
+  },
+  "expected": {
+    "status": "succeeded",
+    "steps": {
+      "classify_doc": {
+        "status": "succeeded",
+        "output": {
+          "title": "Master Services Agreement",
+          "summary": "Master Services Agreement This agreement is made between Northwind Traders and Contoso Ltd (the parties). The term of this agreement is 12 months from the effective date.",
+          "doc_type": "contract",
+          "confidence": 0.9,
+          "needs_review": true,
+          "contains_personal_data": true
+        }
+      },
+      "store": {
+        "status": "succeeded",
+        "output": {
+          "dry_run": true,
+          "file_id": null,
+          "would_execute": {
+            "args": {
+              "name": "services-agreement-contoso.txt",
+              "content": "Master Services Agreement\nThis agreement is made between Northwind Traders and Contoso Ltd (the parties). The term of this agreement is 12 months from the effective date. Notices go to legal@contoso.example. Signature: ______"
+            },
+            "tool": "files.store_document"
+          }
+        }
+      },
+      "review_ticket": {
+        "status": "succeeded",
+        "output": {
+          "dry_run": true,
+          "ticket_id": null,
+          "would_execute": {
+            "args": {
+              "queue": "general",
+              "title": "Master Services Agreement",
+              "priority": "normal",
+              "description": "Master Services Agreement This agreement is made between Northwind Traders and Contoso Ltd (the parties). The term of this agreement is 12 months from the effective date.",
+              "customer_email": "legal.ops@example.com"
+            },
+            "tool": "ticketing.create_ticket"
+          }
+        }
+      }
+    }
+  }
+}

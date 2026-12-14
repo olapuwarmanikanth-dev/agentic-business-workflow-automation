@@ -17,6 +17,7 @@ SCOPES: dict[str, bool] = {  # scope -> has side effects
     "read:email": False,
     "read:crm": False,
     "read:files": False,
+    "read:tickets": False,
     "write:ticket": True,
     "send:email": True,
     "write:crm": True,
@@ -70,13 +71,19 @@ class CreateTicketArgs(_Args):
     description: str = Field(default="", max_length=5000)
     priority: Priority = "normal"
     queue: Literal["billing", "technical", "account", "general"] = "general"
-    customer_email: str | None = Email
+    customer_email: str | None = Field(
+        default=None, min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+    )
 
 
 class UpdateTicketArgs(_Args):
     ticket_id: int = Field(ge=1)
     priority: Priority | None = None
     status: Literal["open", "pending", "resolved"] | None = None
+
+
+class WeeklyStatsArgs(_Args):
+    days: int = Field(default=7, ge=1, le=31)
 
 
 class ReadDocumentArgs(_Args):
@@ -177,6 +184,13 @@ TOOLS: dict[str, ToolSpec] = {
             UpdateTicketArgs,
             ("ticket_id",),
             target_field="ticket_id",
+        ),
+        ToolSpec(
+            "ticketing.weekly_stats",
+            "Count helpdesk tickets opened in the last N days, by priority, queue and status.",
+            "read:tickets",
+            WeeklyStatsArgs,
+            ("days", "opened", "by_priority", "by_queue", "by_status"),
         ),
         ToolSpec(
             "files.read_document",

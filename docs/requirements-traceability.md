@@ -8,37 +8,37 @@ Status values: `TODO`, `PARTIAL`, `DONE`, `BLOCKED`, `NOT IMPLEMENTED`. The Evid
 
 | ID | Requirement | Phase | Evidence | Status |
 |---|---|---|---|---|
-| REQ-001 | Create workflows from templates: inbound email triage, invoice extraction, support-ticket classification, meeting action items, document intake, weekly report | 3 | | TODO |
+| REQ-001 | Create workflows from templates: inbound email triage, invoice extraction, support-ticket classification, meeting action items, document intake, weekly report | 3 | 6 templates in `backend/app/workflows/templates/*.json`, loader `app/workflows/library.py`, `POST /api/v1/templates/{key}/instantiate`; `tests/test_templates.py` | DONE |
 | REQ-002 | Each step declares inputs, outputs, condition, retry policy, timeout, owner and approval requirement | 2 | `backend/app/workflows/definition.py` (`AgentStep`/`ToolStep`: inputs/args, `when`, `retry`, `timeout_seconds`, `owner`; `requires_approval` derived from the tool's side effect), `backend/app/workflows/schemas.py` (named output schemas); `tests/test_definition.py` | DONE |
 | REQ-003 | Visual workflow view; run history with each step's status and duration | 5 | | TODO |
-| REQ-004 | Versioning, draft/published state, cloning, pause/resume, manual trigger | 2 | `backend/app/services/workflows.py`, `backend/app/api/workflows.py` (versions, draft edit, publish with retire/rollback, clone, pause/resume/archive); `tests/test_workflows_api.py`. Manual trigger comes with the engine in Phase 3 | PARTIAL |
+| REQ-004 | Versioning, draft/published state, cloning, pause/resume, manual trigger | 2 | `backend/app/services/workflows.py`, `backend/app/api/workflows.py` (versions, draft edit, publish with retire/rollback, clone, pause/resume/archive); `tests/test_workflows_api.py`; manual trigger `POST /api/v1/workflows/{id}/runs` (`tests/test_engine.py`) | DONE |
 
 ## B. Agent runtime
 
 | ID | Requirement | Phase | Evidence | Status |
 |---|---|---|---|---|
 | REQ-005 | The planner only proposes; execution happens through registered tools with strict schemas | 4 | | TODO |
-| REQ-006 | Tool registry: name, description, JSON input schema, permission scope, timeout | 3 | | TODO |
+| REQ-006 | Tool registry: name, description, JSON input schema, permission scope, timeout | 3 | `backend/app/tools/registry.py` (name, description, strict Pydantic args schema, scope, side_effect, timeout; mirrored to `tool_registry`), `GET /api/v1/tools`; `tests/test_workflows_api.py::test_tool_registry_has_no_arbitrary_execution_tools` | DONE |
 | REQ-007 | Bounded tasks: classify, extract, summarize, draft, route, recommend | 4 | | TODO |
 | REQ-008 | Model outputs validated with Pydantic; malformed or out-of-scope tool arguments rejected | 4 | | TODO |
-| REQ-009 | Persisted state between steps; idempotency keys; retry with backoff; dead-letter status; cancellation | 3 | | TODO |
+| REQ-009 | Persisted state between steps; idempotency keys; retry with backoff; dead-letter status; cancellation | 3 | `backend/app/engine/executor.py` (step_runs per attempt, resume at first unfinished step), `engine/queue.py` (SKIP LOCKED + lease), `engine/states.py`; `tests/test_engine.py`: retries with backoff, dead letter (agent and approved-action), idempotency key, lease expiry, cancel | DONE |
 | REQ-010 | Deterministic non-LLM fallback for critical parsing and routing | 4 | | TODO |
 
 ## C. Human approval and safety
 
 | ID | Requirement | Phase | Evidence | Status |
 |---|---|---|---|---|
-| REQ-011 | Approval required before sending email, changing customer records, refunds, deleting data or any external side effect | 3 | | TODO |
+| REQ-011 | Approval required before sending email, changing customer records, refunds, deleting data or any external side effect | 3 | Side-effect tools always stop at an `approvals` row; execution uses the approved payload and checks its SHA-256; `tests/test_engine.py::test_sandbox_run_waits_for_each_approval_then_acts_once`, `::test_tampered_approval_payload_is_refused`, `::test_rejection_stops_the_run_without_side_effects` | DONE |
 | REQ-012 | Approval view shows the proposed action, exact target, data to be sent, source evidence, approve/reject | 5 | | TODO |
-| REQ-013 | Dry-run mode and a complete audit trail; integrations default to sandbox/mock | 3 | | TODO |
+| REQ-013 | Dry-run mode and a complete audit trail; integrations default to sandbox/mock | 3 | Dry-run runs and `dry_run` integration mode record `would_execute` only; audit events for every run, approval and action; `tests/test_engine.py::test_dry_run_records_actions_without_approval`, `::test_audit_trail_for_a_full_run`. Audit UI in Phase 5 | PARTIAL |
 | REQ-014 | Email, document and web content treated as untrusted; embedded instructions ignored | 4 | | TODO |
-| REQ-015 | No unrestricted shell, arbitrary SQL, arbitrary URL fetch or code execution by agents | 3 | | TODO |
+| REQ-015 | No unrestricted shell, arbitrary SQL, arbitrary URL fetch or code execution by agents | 3 | No shell/SQL/fetch/exec tool exists; `compute.render_template` is `string.Template` substitution; dynamic tools limited by `allowed_tools`; `tests/test_engine.py::test_dynamic_tool_outside_whitelist_is_refused`, `tests/test_workflows_api.py::test_tool_registry_has_no_arbitrary_execution_tools` | DONE |
 
 ## D. Integrations and operations
 
 | ID | Requirement | Phase | Evidence | Status |
 |---|---|---|---|---|
-| REQ-016 | Mock connectors: email inbox, CRM, ticketing, file storage; real connectors only with explicit configuration | 3 | | TODO |
+| REQ-016 | Mock connectors: email inbox, CRM, ticketing, file storage; real connectors only with explicit configuration | 3 | `backend/app/connectors/mock.py` (inbox/outbox, CRM, tickets, refunds, files; exactly-once ledger); `live` mode does not exist (`IntegrationModeIn` accepts only dry_run/sandbox); `tests/test_engine.py::test_integrations_show_metadata_only` | DONE |
 | REQ-017 | Triggers: webhook (signature-verified), scheduled, manual, event | 3/6 | | TODO |
 | REQ-018 | Dashboard: active workflows, success/failure rate, approvals waiting, average duration, token/API usage and cost where the provider reports it | 5 | | TODO |
 | REQ-019 | Per-workflow logs, replay from safe checkpoints, exportable run reports | 3/5 | | TODO |
@@ -58,18 +58,18 @@ Status values: `TODO`, `PARTIAL`, `DONE`, `BLOCKED`, `NOT IMPLEMENTED`. The Evid
 
 | ID | Requirement | Phase | Evidence | Status |
 |---|---|---|---|---|
-| REQ-026 | Multi-tenant isolation on every query and object lookup; role-based permissions | 2 | `backend/app/api/deps.py` (`Tenant`: org from token, role re-read from membership), org-filtered lookups returning 404; `tests/test_auth_tenancy.py` (cross-tenant 404 on every workflow endpoint, revoked membership, role downgrade, 403 per role). Runs and approvals get the same checks in Phase 3 | PARTIAL |
-| REQ-027 | Human approval for side effects; dry-run default for new integrations | 3 | | TODO |
+| REQ-026 | Multi-tenant isolation on every query and object lookup; role-based permissions | 2 | `backend/app/api/deps.py` (`Tenant`: org from token, role re-read from membership), org-filtered lookups returning 404; `tests/test_auth_tenancy.py` (cross-tenant 404 on every workflow endpoint, revoked membership, role downgrade, 403 per role); runs and approvals: `tests/test_engine.py::test_runs_and_approvals_are_tenant_scoped` | DONE |
+| REQ-027 | Human approval for side effects; dry-run default for new integrations | 3 | Approvals for every side effect in sandbox mode; new integration accounts default to `dry_run`; `tests/test_engine.py` approval tests, `::test_integration_in_dry_run_mode_overrides_a_sandbox_run` | DONE |
 | REQ-028 | Prompt-injection defences: content is data, not policy; allowlisted tool schemas; least privilege | 4 | | TODO |
 | REQ-029 | Cost, token, time, retry and concurrency limits per workflow and organization | 3/4 | | TODO |
 | REQ-030 | PII and secrets redacted in logs; configurable retention and deletion | 6 | | TODO |
-| REQ-031 | Emergency kill switch that pauses all execution | 3 | | TODO |
+| REQ-031 | Emergency kill switch that pauses all execution | 3 | `EXECUTION_PAUSED` (global) and `POST /api/v1/org/pause` (per org) stop all claims; `tests/test_engine.py::test_global_kill_switch`, `::test_org_pause_is_admin_only_and_stops_claims` | DONE |
 
 ## Testing and quality gates
 
 | ID | Requirement | Phase | Evidence | Status |
 |---|---|---|---|---|
-| REQ-032 | Unit tests: state transitions, schema validation, retries, idempotency, approval rules | 3 | | TODO |
+| REQ-032 | Unit tests: state transitions, schema validation, retries, idempotency, approval rules | 3 | `tests/test_engine.py` (state machine table, retries, dead letter, idempotency, approval rules, cancellation, replay), `tests/test_definition.py` (schema validation) | DONE |
 | REQ-033 | Integration tests with mock LLM and mock services; no paid API in CI | 4 | | TODO |
 | REQ-034 | Security tests: tenant isolation, unauthorized tool calls, prompt injection, webhook signatures | 6 | | TODO |
 | REQ-035 | Failure tests: timeout, provider unavailable, malformed LLM output, duplicate webhook, cancelled run | 3/4 | | TODO |
@@ -81,10 +81,10 @@ Status values: `TODO`, `PARTIAL`, `DONE`, `BLOCKED`, `NOT IMPLEMENTED`. The Evid
 |---|---|---|---|---|
 | REQ-037 | A user can create, publish and run a template workflow locally | 5 | | TODO |
 | REQ-038 | Every run has a reproducible step timeline, inputs/outputs, status and error explanation | 3/5 | | TODO |
-| REQ-039 | No external side effect without approval; retries never duplicate actions | 3 | | TODO |
+| REQ-039 | No external side effect without approval; retries never duplicate actions | 3 | Idempotency key `run:<id>:step:<step>` with a unique ledger; replay refuses to repeat side effects; `tests/test_engine.py::test_connector_actions_are_exactly_once`, `::test_transient_errors_are_retried_with_backoff`, `::test_lease_expiry_resumes_without_repeating_completed_steps`, `::test_replay_never_repeats_a_side_effect` | DONE |
 | REQ-040 | Mock-mode demo works without API keys; optional LLM provider configured securely | 4 | | TODO |
 | REQ-041 | CI passes; README explains architecture, safety model, configuration and demo workflow | 7/8 | | TODO |
-| REQ-042 | At least three ready-to-run templates with sample input and expected output | 3 | | TODO |
+| REQ-042 | At least three ready-to-run templates with sample input and expected output | 3 | All 6 templates have `sample_input` and a reviewed golden `expected` dry-run outcome; `tests/test_templates.py::test_golden_dry_run` | DONE |
 | REQ-043 | Sequence diagram for agent execution and a threat model | 1 | docs/architecture.md (sequence diagram), docs/security.md (threat model) | DONE |
 | REQ-044 | Clear distinction between AI reasoning, deterministic code, tool permission and human approval | 1/5 | docs/workflow-model.md §2 (layer table); UI labels in Phase 5 | PARTIAL |
 | REQ-045 | Sandbox demo deployed with seeded workflows; no live side effects | 7 | | TODO |

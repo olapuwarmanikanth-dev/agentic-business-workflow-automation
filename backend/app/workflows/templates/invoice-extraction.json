@@ -1,0 +1,141 @@
+{
+  "key": "invoice-extraction",
+  "name": "Invoice extraction",
+  "description": "Extract vendor, number, dates and total from an invoice, file a summary, and flag invoices of 1,000 or more for review.",
+  "definition": {
+    "schema_version": "1.0",
+    "name": "Invoice extraction",
+    "description": "Extract invoice fields, store a summary, flag large invoices.",
+    "trigger": {
+      "type": "manual"
+    },
+    "input_schema": "invoice_document",
+    "permissions": [
+      "compute",
+      "write:files",
+      "write:ticket"
+    ],
+    "limits": {
+      "max_run_seconds": 300,
+      "max_llm_calls": 3,
+      "max_tokens": 20000,
+      "max_cost_usd": 0.5
+    },
+    "steps": [
+      {
+        "id": "extract",
+        "kind": "agent",
+        "task": "extract",
+        "output_schema": "invoice_fields",
+        "inputs": {
+          "content": "$.trigger.content",
+          "document_name": "$.trigger.document_name"
+        },
+        "fallback": "regex_invoice_parser",
+        "owner": "accounts-payable"
+      },
+      {
+        "id": "summary",
+        "kind": "tool",
+        "tool": "compute.render_template",
+        "args": {
+          "template": "Vendor: $vendor\nInvoice: $number\nDate: $date\nDue: $due\nTotal: $total $currency\nSource: $source",
+          "values": {
+            "vendor": "$.steps.extract.output.vendor",
+            "number": "$.steps.extract.output.invoice_number",
+            "date": "$.steps.extract.output.invoice_date",
+            "due": "$.steps.extract.output.due_date",
+            "total": "$.steps.extract.output.total",
+            "currency": "$.steps.extract.output.currency",
+            "source": "$.trigger.document_name"
+          }
+        }
+      },
+      {
+        "id": "file_summary",
+        "kind": "tool",
+        "tool": "files.store_document",
+        "owner": "accounts-payable",
+        "args": {
+          "name": "$.steps.extract.output.invoice_number",
+          "content": "$.steps.summary.output.text"
+        }
+      },
+      {
+        "id": "flag_large",
+        "kind": "tool",
+        "tool": "ticketing.create_ticket",
+        "owner": "accounts-payable",
+        "when": {
+          "path": "$.steps.extract.output.total",
+          "op": "gte",
+          "value": 1000
+        },
+        "args": {
+          "title": "Large invoice needs review",
+          "description": "$.steps.summary.output.text",
+          "priority": "high",
+          "queue": "billing"
+        }
+      }
+    ]
+  },
+  "sample_input": {
+    "document_name": "northwind-supplies-dec.txt",
+    "submitted_by": "ap.clerk@example.com",
+    "content": "Vendor: Northwind Office Supplies Ltd\nInvoice Number: INV-2026-0042\nInvoice Date: 2026-12-01\nDue Date: 2026-12-31\n\n40 x Ergonomic chair   USD 1,150.00\nShipping               USD 85.50\n\nTotal Due: USD 1,235.50\n"
+  },
+  "expected": {
+    "status": "succeeded",
+    "steps": {
+      "extract": {
+        "status": "succeeded",
+        "output": {
+          "total": 1235.5,
+          "vendor": "Northwind Office Supplies Ltd",
+          "currency": "USD",
+          "due_date": "2026-12-31",
+          "confidence": 1.0,
+          "invoice_date": "2026-12-01",
+          "invoice_number": "INV-2026-0042"
+        }
+      },
+      "summary": {
+        "status": "succeeded",
+        "output": {
+          "text": "Vendor: Northwind Office Supplies Ltd\nInvoice: INV-2026-0042\nDate: 2026-12-01\nDue: 2026-12-31\nTotal: 1235.5 USD\nSource: northwind-supplies-dec.txt"
+        }
+      },
+      "file_summary": {
+        "status": "succeeded",
+        "output": {
+          "dry_run": true,
+          "file_id": null,
+          "would_execute": {
+            "args": {
+              "name": "INV-2026-0042",
+              "content": "Vendor: Northwind Office Supplies Ltd\nInvoice: INV-2026-0042\nDate: 2026-12-01\nDue: 2026-12-31\nTotal: 1235.5 USD\nSource: northwind-supplies-dec.txt"
+            },
+            "tool": "files.store_document"
+          }
+        }
+      },
+      "flag_large": {
+        "status": "succeeded",
+        "output": {
+          "dry_run": true,
+          "ticket_id": null,
+          "would_execute": {
+            "args": {
+              "queue": "billing",
+              "title": "Large invoice needs review",
+              "priority": "high",
+              "description": "Vendor: Northwind Office Supplies Ltd\nInvoice: INV-2026-0042\nDate: 2026-12-01\nDue: 2026-12-31\nTotal: 1235.5 USD\nSource: northwind-supplies-dec.txt"
+            },
+            "tool": "ticketing.create_ticket"
+          }
+        }
+      }
+    }
+  }
+}

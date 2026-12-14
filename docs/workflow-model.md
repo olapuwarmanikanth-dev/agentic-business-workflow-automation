@@ -46,7 +46,7 @@ A workflow has many immutable **versions**. Exactly one version can be published
 | `permissions` | The permission scopes this workflow may use. Publishing fails if a step uses a tool outside them, or outside the organization's allowed scopes |
 | `limits` | Per-run caps. The organization also has daily token and cost budgets and a concurrency cap |
 | `steps[].kind` | `agent`: a bounded AI task that returns validated data. `tool`: a registered tool call |
-| `steps[].when` | Optional guard (`eq`, `ne`, `in`, `not_in`, `gte`, `lte`, `exists`). If false, the step is `skipped` |
+| `steps[].when` | Optional guard (`eq`, `ne`, `in`, `not_in`, `gte`, `lte`, `exists`). If false, the step is `skipped`. A missing value (for example the output of a skipped step) makes `eq`, `in`, `gte`, `lte` and `exists` false and `ne` and `not_in` true |
 | `steps[].inputs` / `args` | Values or references. A reference is `$.trigger.<path>` or `$.steps.<id>.output.<path>`, and may point only at earlier steps. There is no expression language and no `eval` |
 | `retry` | `max_attempts` (1–5) and `backoff_seconds`, with exponential backoff and a cap. Only transient errors are retried |
 | `timeout_seconds` | Per-attempt timeout. Exceeding it counts as a transient error |
@@ -103,10 +103,25 @@ Step-run states: `pending → running → succeeded | skipped | failed | dead_le
 
 ## 5. Integration modes
 
-Each integration account (mock email, CRM, ticketing, file storage) has a mode:
+A run is started either as a **dry run** (`dry_run: true` on the trigger request) or normally. In a dry run every side-effect step records what it would do and nothing else, whatever the integration modes are. Otherwise each integration account (mock email, CRM, ticketing, file storage) decides, through its mode:
 
 | Mode | Side-effect tool behaviour |
 |---|---|
 | `dry_run` (default for new accounts) | Nothing is executed. The step records the exact action it *would* take |
 | `sandbox` | Approval is required. After approval the mock connector performs the action against its own sandbox tables (outbox, mock CRM, mock tickets) |
 | `live` | Not implemented. No real email, CRM or payment connector exists in this project |
+
+New integration accounts start in `dry_run`. The seeded *Northwind Demo* organization switches its email, ticketing and file connectors to `sandbox` so the approval flow can be demonstrated; its CRM stays in `dry_run`.
+
+## 6. Triggers
+
+| Trigger | How a run starts | Idempotency key |
+|---|---|---|
+| `manual` | `POST /api/v1/workflows/{id}/runs` by an editor or admin. Any published workflow can also be started manually | the optional `Idempotency-Key` header |
+| `event` (`email.received`) | A message delivered to the mock inbox (`POST /api/v1/sandbox/inbox`) starts every active workflow with this trigger | `email:<message_id>` |
+| `schedule` | The worker enqueues one run per `every_minutes` period | `schedule:<period number>` |
+| `webhook` | Signed HTTP delivery (Phase 6) | the delivery ID |
+
+## 7. Retries of an approved action
+
+An approved side effect that fails with a transient error is retried with backoff, with the same payload and idempotency key, up to the step's `max_attempts`; then the step and the run go to `dead_letter`. One approval covers all of those attempts. A replay creates a new run, and its side-effect steps need a new approval.
