@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.api import admin, auth, runs, templates, tools, workflows
+from app.api import admin, auth, insights, runs, templates, tools, workflows
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.db.session import get_db
@@ -94,6 +94,7 @@ def create_app() -> FastAPI:
         runs.router,
         tools.router,
         admin.router,
+        insights.router,
     ):
         app.include_router(router)
     return app

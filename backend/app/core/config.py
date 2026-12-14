@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     worker_poll_seconds: float = Field(default=1.0, gt=0, le=60)
     worker_lease_seconds: int = Field(default=120, ge=10, le=3600)
     max_backoff_seconds: int = Field(default=300, ge=1)
+    # Failed and successful logins per client IP per minute (in-memory, per instance).
+    login_rate_limit_per_minute: int = Field(default=5, ge=1, le=1000)
     allow_self_approval: bool = False  # approvers may not approve runs they started
 
     # Webhooks: per-workflow signing keys are derived from this; nothing is stored.

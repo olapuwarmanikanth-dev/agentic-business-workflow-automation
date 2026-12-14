@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import jwt
+import pytest
 from api_fixtures import Api
 from sqlalchemy import Engine, delete, select
 from sqlalchemy.orm import Session
@@ -38,6 +39,13 @@ def test_login_is_rate_limited(api: Api) -> None:
     body = {"email": "editor@demo.local", "password": "nope"}
     codes = [api.client.post("/api/v1/auth/login", json=body).status_code for _ in range(6)]
     assert codes[:5] == [401] * 5 and codes[5] == 429
+
+
+def test_login_rate_limit_is_configurable(api: Api, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(get_settings(), "login_rate_limit_per_minute", 2)
+    body = {"email": "editor@demo.local", "password": "nope"}
+    codes = [api.client.post("/api/v1/auth/login", json=body).status_code for _ in range(3)]
+    assert codes == [401, 401, 429]
 
 
 def test_missing_tampered_or_expired_tokens_are_rejected(api: Api) -> None:

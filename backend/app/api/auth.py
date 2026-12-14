@@ -5,6 +5,7 @@ from sqlalchemy import func, select
 
 from app.api.deps import CurrentTenant, DbSession
 from app.api.schemas import LoginIn, MeOut, OrgMembershipOut, SwitchOrgIn, TokenOut
+from app.core.config import get_settings
 from app.core.ratelimit import rate_limit
 from app.core.security import create_access_token, verify_password
 from app.db.models import Membership, User
@@ -19,7 +20,11 @@ def _memberships(db: DbSession, user_id: int) -> list[Membership]:
     )
 
 
-@router.post("/login", response_model=TokenOut, dependencies=[Depends(rate_limit("login", 5))])
+@router.post(
+    "/login",
+    response_model=TokenOut,
+    dependencies=[Depends(rate_limit("login", lambda: get_settings().login_rate_limit_per_minute))],
+)
 def login(body: LoginIn, db: DbSession) -> TokenOut:
     invalid = HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
     user = db.scalar(select(User).where(func.lower(User.email) == body.email.strip().lower()))

@@ -5,6 +5,7 @@ from __future__ import annotations
 import threading
 import time
 from collections import defaultdict, deque
+from collections.abc import Callable
 
 from fastapi import HTTPException, Request, status
 
@@ -33,12 +34,16 @@ class RateLimiter:
 limiter = RateLimiter()
 
 
-def rate_limit(bucket: str, limit: int, window_s: float = 60.0):  # type: ignore[no-untyped-def]
-    """FastAPI dependency factory: limit requests per client IP for a bucket."""
+def rate_limit(bucket: str, limit: int | Callable[[], int], window_s: float = 60.0):  # type: ignore[no-untyped-def]
+    """FastAPI dependency factory: limit requests per client IP for a bucket.
+
+    ``limit`` may be a callable so the value is read from settings at request time.
+    """
 
     def _dep(request: Request) -> None:
         client = request.client.host if request.client else "unknown"
-        if not limiter.check(f"{bucket}:{client}", limit, window_s):
+        n = limit() if callable(limit) else limit
+        if not limiter.check(f"{bucket}:{client}", n, window_s):
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail="Too many requests, try again later.",
