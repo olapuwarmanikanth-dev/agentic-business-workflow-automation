@@ -47,15 +47,17 @@ A tool call is executed only when all of these hold:
 | Model invents a tool or argument | Unknown tool → the step fails with "tool not allowed". Extra or invalid arguments → validation error. Neither is retried as a transient error |
 | Unapproved side effect | Side-effect tools cannot run without an approval row in state `approved` that references the exact payload hash. Default mode is `dry_run` |
 | Duplicate side effects (retries, crashes, duplicate webhooks) | Idempotency key per run step, enforced by a unique constraint in the connector tables; webhook delivery ID deduplication; runs resume at the first unfinished step |
-| Forged or replayed webhooks | HMAC-SHA256 over `timestamp.body`. The key is derived from `WEBHOOK_MASTER_SECRET` and the workflow key, and is never stored. Timestamp window of 5 minutes; constant-time compare; delivery-ID dedupe |
+| Forged or replayed webhooks | HMAC-SHA256 over `timestamp.body`. The key is derived from `WEBHOOK_MASTER_SECRET`, the organization slug and the workflow key, and is never stored. Timestamp window of 5 minutes (`WEBHOOK_TOLERANCE_SECONDS`); constant-time compare; delivery-ID dedupe; 256 KiB body cap; rate limit. Every authentication failure (bad or missing signature, stale timestamp, unknown organization or workflow) returns the same 401, so the endpoint does not reveal what exists |
 | Runaway cost or loops | Linear steps (no loops); retry cap 5; per-run limits on LLM calls, tokens, cost and duration; per-org daily token and cost budgets and a concurrency cap; kill switch |
 | Secret leakage | Secrets only come from environment variables. Tables hold `credentials_metadata` (name, env var reference, last-rotated), never values. The UI and API never return secret values. Logs redact emails, phone numbers, card-like numbers, bearer tokens and API keys |
 | Password guessing | argon2 hashes and a login rate limit |
 | XSS and token theft | React escaping, CSP and security headers on the API, short-lived JWT |
-| Data retention | Run inputs and outputs older than `RETENTION_DAYS` can be purged by an admin command; audit events keep metadata only |
+| Data retention | `python -m app.cli purge [--days N] [--dry-run]` scrubs the content of finished runs older than `RETENTION_DAYS`: run input, step inputs and outputs, approval payloads and evidence, connector-ledger bodies, sandbox email bodies and file contents. Statuses, timings, usage, payload hashes, ledger keys (exactly-once) and audit events stay. Unfinished runs are never touched |
+| Operational metrics leaking tenant data | `GET /metrics` is off unless `METRICS_TOKEN` is set, needs that bearer token (a user JWT does not work) and exposes only platform-wide counts, no names, emails or content |
 
 ## Known limitations
 
 - There are no real connectors: email, CRM, ticketing and files are mocks with sandbox tables, and `live` mode does not exist.
 - The rate limiter is in-memory, so it only works for a single API instance.
-- The webhook secret is shown only through a server-side CLI command (`python -m app.cli webhook-secret <workflow_key>`), never in the UI.
+- The webhook signing key is shown only through a server-side CLI command (`python -m app.cli webhook-secret <org_slug> <workflow_key>`), never in the UI or API.
+- Retention runs when an operator calls the purge command (or a scheduler such as a cron job does); there is no built-in timer.

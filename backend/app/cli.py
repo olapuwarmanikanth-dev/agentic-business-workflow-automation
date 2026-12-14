@@ -6,6 +6,8 @@ Usage (from backend/):
     python -m app.cli reset-db --yes
     python -m app.cli worker            # run the queue worker until Ctrl+C
     python -m app.cli worker --drain    # process what is due, then exit
+    python -m app.cli webhook-secret <org_slug> <workflow_key>
+    python -m app.cli purge [--days N] [--dry-run]
 """
 
 from __future__ import annotations
@@ -59,6 +61,29 @@ def cmd_worker(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_webhook_secret(args: argparse.Namespace) -> int:
+    """Print a workflow's webhook signing key (derived, never stored). Server-side only."""
+    from app.services.webhooks import signing_key
+
+    print(signing_key(args.org_slug, args.workflow_key))
+    return 0
+
+
+def cmd_purge(args: argparse.Namespace) -> int:
+    import json
+    from dataclasses import asdict
+
+    from app.core.config import get_settings
+    from app.db.session import get_sessionmaker
+    from app.services.retention import purge
+
+    days = args.days or get_settings().retention_days
+    with get_sessionmaker()() as db:
+        report = purge(db, days, dry_run=args.dry_run)
+    print(json.dumps({"dry_run": args.dry_run, "days": days, **asdict(report)}))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="wf-automation")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -74,6 +99,16 @@ def main(argv: list[str] | None = None) -> int:
     worker = sub.add_parser("worker", help="run the queue worker")
     worker.add_argument("--drain", action="store_true", help="process due runs, then exit")
     worker.set_defaults(func=cmd_worker)
+
+    secret = sub.add_parser("webhook-secret", help="print a workflow's webhook signing key")
+    secret.add_argument("org_slug")
+    secret.add_argument("workflow_key")
+    secret.set_defaults(func=cmd_webhook_secret)
+
+    purge = sub.add_parser("purge", help="scrub content of finished runs older than N days")
+    purge.add_argument("--days", type=int, default=None, help="default: RETENTION_DAYS")
+    purge.add_argument("--dry-run", action="store_true", help="only count what would be purged")
+    purge.set_defaults(func=cmd_purge)
 
     args = parser.parse_args(argv)
     result: int = args.func(args)

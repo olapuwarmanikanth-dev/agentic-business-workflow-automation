@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.api import admin, auth, insights, runs, templates, tools, workflows
+from app.api import admin, auth, insights, metrics, runs, templates, tools, webhooks, workflows
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.db.session import get_db
@@ -39,7 +39,11 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_methods=["GET", "POST", "PUT", "PATCH"],
-        allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "Idempotency-Key",
+        ],  # webhooks are server-to-server
     )
 
     @app.middleware("http")
@@ -95,6 +99,8 @@ def create_app() -> FastAPI:
         tools.router,
         admin.router,
         insights.router,
+        webhooks.router,
+        metrics.router,
     ):
         app.include_router(router)
     return app

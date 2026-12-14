@@ -49,6 +49,7 @@ class Settings(BaseSettings):
     llm_output_usd_per_mtok: float | None = None
 
     retention_days: int = Field(default=90, ge=1)
+    metrics_token: SecretStr | None = None  # GET /metrics is disabled (404) when unset
     demo_password: SecretStr | None = None
     log_level: str = "INFO"
 

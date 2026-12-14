@@ -141,7 +141,18 @@ New integration accounts start in `dry_run`. The seeded *Northwind Demo* organiz
 | `manual` | `POST /api/v1/workflows/{id}/runs` by an editor or admin. Any published workflow can also be started manually | the optional `Idempotency-Key` header |
 | `event` (`email.received`) | A message delivered to the mock inbox (`POST /api/v1/sandbox/inbox`) starts every active workflow with this trigger | `email:<message_id>` |
 | `schedule` | The worker enqueues one run per `every_minutes` period | `schedule:<period number>` |
-| `webhook` | Signed HTTP delivery (Phase 6) | the delivery ID |
+| `webhook` | `POST /api/v1/webhooks/{org_slug}/{workflow_key}` with headers `X-Webhook-Timestamp` (Unix seconds), `X-Webhook-Signature` (`sha256=` + hex HMAC-SHA256 of `<timestamp>.<raw body>`) and `X-Webhook-Delivery`. The body is the run input. 202 for a new run, 200 with `duplicate: true` for a repeated delivery ID | `webhook:<delivery id>` |
+
+Signing a delivery (the key comes from `python -m app.cli webhook-secret northwind support-ticket-classification`):
+
+```python
+import hashlib, hmac, json, time
+body = json.dumps(payload).encode()
+ts = str(int(time.time()))
+sig = "sha256=" + hmac.new(key.encode(), ts.encode() + b"." + body, hashlib.sha256).hexdigest()
+headers = {"X-Webhook-Timestamp": ts, "X-Webhook-Signature": sig, "X-Webhook-Delivery": "evt-123",
+           "Content-Type": "application/json"}
+```
 
 ## 7. Retries of an approved action
 
