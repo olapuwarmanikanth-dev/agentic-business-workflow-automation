@@ -7,6 +7,8 @@ approvals, and nobody but an admin decides on a run they started (unless configu
 
 from __future__ import annotations
 
+import json
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
@@ -37,6 +39,7 @@ from app.db.models import (
     APPROVAL_STATUSES,
     RUN_STATUSES,
     Approval,
+    AuditEvent,
     StepRun,
     Workflow,
     WorkflowRun,
@@ -195,6 +198,44 @@ def list_runs(
 @router.get("/runs/{run_id}", response_model=RunDetailOut)
 def get_run(run_id: int, tenant: CurrentTenant, db: DbSession) -> RunDetailOut:
     return _detail(db, _run(db, tenant, run_id))
+
+
+@router.get("/runs/{run_id}/report")
+def run_report(run_id: int, tenant: CurrentTenant, db: DbSession) -> Response:
+    """Downloadable JSON report: run, definition hash, every step attempt, approvals with
+    payload hashes and decisions, and the run's audit events."""
+    run = _run(db, tenant, run_id)
+    version = db.get(WorkflowVersion, run.version_id)
+    assert version is not None
+    events = db.scalars(
+        select(AuditEvent)
+        .where(
+            AuditEvent.organization_id == tenant.org_id,
+            AuditEvent.entity_type == "run",
+            AuditEvent.entity_id == str(run.id),
+        )
+        .order_by(AuditEvent.id)
+    )
+    report = {
+        "report_version": 1,
+        "generated_at": datetime.now(UTC).isoformat(),
+        "definition_sha256": version.definition_sha256,
+        "run": _detail(db, run).model_dump(mode="json"),
+        "audit_events": [
+            {
+                "created_at": e.created_at.isoformat(),
+                "actor_id": e.actor_id,
+                "action": e.action,
+                "details": e.details,
+            }
+            for e in events
+        ],
+    }
+    return Response(
+        content=json.dumps(report, indent=2, ensure_ascii=False),
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="run-{run.id}-report.json"'},
+    )
 
 
 @router.post("/runs/{run_id}/cancel", response_model=RunDetailOut)

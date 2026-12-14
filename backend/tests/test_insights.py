@@ -112,3 +112,20 @@ def test_sandbox_shows_side_effects_of_a_run(api: Api) -> None:
     assert r.status_code == 201, r.text
     inbox = api.client.get("/api/v1/sandbox/inbox", headers=api.h("viewer")).json()
     assert len(inbox) == 1 and inbox[0]["subject"] == TRIAGE["subject"]
+
+
+def test_run_report_download(api: Api) -> None:
+    wf = api.from_template("inbound-email-triage")
+    run_id = api.start(wf["id"], TRIAGE).json()["id"]
+    finish_all(api)
+    r = api.client.get(f"/api/v1/runs/{run_id}/report", headers=api.h("viewer"))
+    assert r.status_code == 200
+    assert r.headers["content-disposition"] == f'attachment; filename="run-{run_id}-report.json"'
+    report = r.json()
+    assert report["run"]["id"] == run_id and report["run"]["status"] == "succeeded"
+    assert len(report["definition_sha256"]) == 64
+    assert report["run"]["steps"] and all("duration_ms" in s for s in report["run"]["steps"])
+    actions = [e["action"] for e in report["audit_events"]]
+    assert actions[0] == "run.created" and "run.succeeded" in actions
+    other = api.client.get(f"/api/v1/runs/{run_id}/report", headers=api.h("admin@globex.local"))
+    assert other.status_code == 404

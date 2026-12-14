@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { post, request } from "../api/client";
+import { download, post, request } from "../api/client";
 import type { RunDetail, StepRun } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { ApprovalCard } from "../components/ApprovalCard";
@@ -90,20 +90,33 @@ export function RunDetailPage() {
         <h1>
           Run #{run.id} <StatusBadge status={run.status} /> <ModeBadge mode={run.mode} />
         </h1>
-        {can("admin", "editor") && (
-          <div className="actions">
+        <div className="actions">
+          <button
+            type="button"
+            className="btn"
+            onClick={() =>
+              void download(`/api/v1/runs/${run.id}/report`, `run-${run.id}-report.json`).catch((e: unknown) =>
+                setActionError(e instanceof Error ? e.message : String(e)),
+              )
+            }
+          >
+            Download report
+          </button>
+          {can("admin", "editor") && (
+            <>
             {!TERMINAL.has(run.status) && (
               <button type="button" className="btn" onClick={() => void act("cancel")}>
                 Cancel run
               </button>
             )}
-            {TERMINAL.has(run.status) && (
-              <button type="button" className="btn" onClick={() => void act("replay")}>
-                Replay
-              </button>
-            )}
-          </div>
-        )}
+              {TERMINAL.has(run.status) && (
+                <button type="button" className="btn" onClick={() => void act("replay")}>
+                  Replay
+                </button>
+              )}
+            </>
+          )}
+        </div>
       </div>
       {live && (
         <p className="small muted" role="status">

@@ -74,8 +74,9 @@ sequenceDiagram
 | `backend/app/tools` | Tool registry, permission scopes, tool argument schemas |
 | `backend/app/connectors` | Mock email, CRM, ticketing and file-storage connectors (sandbox tables) |
 | `backend/app/llm` | Provider adapter (mock and Anthropic), bounded task prompts, output schemas, deterministic fallbacks |
-| `backend/app/core` | Config, security (JWT, argon2, webhook HMAC), rate limits, logging with redaction |
-| `frontend/src` | Workflows, builder view, run timeline, approvals queue, dashboard, audit, connectors sandbox |
+| `backend/app/core` | Config, security (JWT, argon2), rate limits, logging with redaction |
+| `backend/app/services` | Workflow, run and approval services, audit, webhook signing (HMAC), retention |
+| `frontend/src` | Dashboard, templates, workflow step view and run form, run timeline, approvals queue, connectors sandbox, organization settings, audit log |
 
 ## Technology choices
 

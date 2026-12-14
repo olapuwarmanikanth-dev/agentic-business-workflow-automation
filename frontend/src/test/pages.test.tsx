@@ -232,6 +232,7 @@ describe("run detail", () => {
     expect(screen.getByText("fallback")).toBeInTheDocument();
     expect(screen.getByText("1.5 s")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Replay" })).not.toBeInTheDocument(); // viewer
+    expect(screen.getByRole("button", { name: "Download report" })).toBeInTheDocument();
   });
 });
 
