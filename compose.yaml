@@ -1,0 +1,61 @@
+# Local full stack: Postgres + API + worker + web. Usage:
+#   export JWT_SECRET=... WEBHOOK_MASTER_SECRET=... DEMO_PASSWORD=...   (or put them in ./.env)
+#   docker compose up --build
+#   open http://localhost:8080
+name: wf-automation
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: wfauto
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wfauto-local-only}
+      POSTGRES_DB: wfauto
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wfauto -d wfauto"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api: &backend
+    build: ./backend
+    command: ["api"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: &backend-env
+      DATABASE_URL: postgresql+psycopg://wfauto:${POSTGRES_PASSWORD:-wfauto-local-only}@db:5432/wfauto
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (>= 32 random characters)}
+      WEBHOOK_MASTER_SECRET: ${WEBHOOK_MASTER_SECRET:?set WEBHOOK_MASTER_SECRET (>= 32 random characters)}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:?set DEMO_PASSWORD}
+      CORS_ORIGINS: '["http://localhost:8080"]'
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      SEED_ON_START: "true"
+      FORWARDED_ALLOW_IPS: "*"
+
+  worker:
+    <<: *backend
+    command: ["worker"]
+    healthcheck:
+      disable: true # the worker serves no HTTP
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      <<: *backend-env
+      SEED_ON_START: "false"
+
+  web:
+    build: ./frontend
+    depends_on:
+      - api
+    environment:
+      API_UPSTREAM: http://api:8000
+    ports:
+      - "8080:8080"
+
+volumes:
+  pgdata:

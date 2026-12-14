@@ -1,0 +1,55 @@
+# Render Blueprint: API + embedded worker (Docker, free plan) and the static frontend.
+# Postgres is external (for example Neon's free tier). NOT deployed or verified yet.
+# Render's free plan has no background workers, so the API container also runs the queue worker
+# (EMBEDDED_WORKER=true). On first sync Render asks for the `sync: false` values.
+services:
+  - type: web
+    name: wf-automation-api
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /ready
+    envVars:
+      - key: DATABASE_URL          # postgresql://...?sslmode=require
+        sync: false
+      - key: DEMO_PASSWORD         # password for the seeded demo users
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: WEBHOOK_MASTER_SECRET
+        generateValue: true
+      - key: LLM_PROVIDER          # the public demo never uses a paid key
+        value: mock
+      - key: SEED_ON_START
+        value: "true"
+      - key: EMBEDDED_WORKER
+        value: "true"
+      - key: FORWARDED_ALLOW_IPS   # Render's proxy sets X-Forwarded-For
+        value: "*"
+      - key: CORS_ORIGINS
+        value: '["https://wf-automation-web.onrender.com"]'
+
+  - type: web
+    name: wf-automation-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /api/*
+        destination: https://wf-automation-api.onrender.com/api/*
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer
