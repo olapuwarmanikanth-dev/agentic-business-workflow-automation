@@ -347,7 +347,8 @@ def upgrade() -> None:
         sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
         sa.CheckConstraint("mode IN ('dry_run', 'sandbox')", name=op.f("ck_workflow_runs_mode")),
         sa.CheckConstraint(
-            "status IN ('queued', 'running', 'waiting_approval', 'succeeded', 'failed', 'dead_letter', 'cancelled', 'rejected')",
+            "status IN ('queued', 'running', 'waiting_approval', 'succeeded', 'failed', "
+            "'dead_letter', 'cancelled', 'rejected')",
             name=op.f("ck_workflow_runs_status"),
         ),
         sa.ForeignKeyConstraint(
@@ -500,7 +501,8 @@ def upgrade() -> None:
         sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("duration_ms", sa.Integer(), nullable=True),
         sa.CheckConstraint(
-            "status IN ('running', 'succeeded', 'skipped', 'retry_scheduled', 'failed', 'dead_letter', 'waiting_approval', 'rejected', 'cancelled')",
+            "status IN ('running', 'succeeded', 'skipped', 'retry_scheduled', 'failed', "
+            "'dead_letter', 'waiting_approval', 'rejected', 'cancelled')",
             name=op.f("ck_step_runs_status"),
         ),
         sa.ForeignKeyConstraint(
