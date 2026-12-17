@@ -5,6 +5,8 @@
 ![TypeScript](https://img.shields.io/badge/typescript-strict-blue)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
+**Live demo:** https://wf-automation-web.onrender.com — Free plan: the first request after a quiet period can take 30–60 seconds while the service wakes up. Demo credentials are not published; run the project locally (see [Run it](#run-it)) to sign in with your own `DEMO_PASSWORD`.
+
 A platform for business workflows where an AI model does the reading and classifying, and **people stay in control of every action**. A workflow is a versioned list of typed steps:
 
 - **AI tasks** (classify, extract, draft, score, summarize, route, …) return schema-validated JSON and have a deterministic fallback.
@@ -141,7 +143,7 @@ CI (`.github/workflows/ci.yml`) runs all three. It also runs a migration round t
 - Connectors are mocks. There is no real email, CRM, ticketing or file integration, and no `live` mode.
 - The rate limiter is in memory, so it works for a single API instance only.
 - Workflows are linear. There are no loops and no parallel branches.
-- Not deployed. `render.yaml` describes a free-tier deployment (API with an embedded worker, static web), but it has not been run.
+- **Live demo** on Render (free plan) with Neon Postgres: https://wf-automation-web.onrender.com (API with an embedded worker, static web). Verified 2026-12-17: site loads, API `/ready` reports ready, demo sign-in works. Free-plan services sleep when idle, so queued work pauses until the next request wakes the API.
 - The live Anthropic API has not been called. No accuracy claims are made for real models.
 
 ## License
