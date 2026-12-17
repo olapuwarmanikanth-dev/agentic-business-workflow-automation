@@ -1,5 +1,5 @@
 # Render Blueprint: API + embedded worker (Docker, free plan) and the static frontend.
-# Postgres is external (for example Neon's free tier). NOT deployed or verified yet.
+# Postgres is external (for example Neon's free tier). Live at https://wf-automation-web.onrender.com (verified 2026-12-17).
 # Render's free plan has no background workers, so the API container also runs the queue worker
 # (EMBEDDED_WORKER=true). On first sync Render asks for the `sync: false` values.
 services:
