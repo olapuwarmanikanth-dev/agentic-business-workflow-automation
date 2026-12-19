@@ -32,6 +32,15 @@ class Settings(BaseSettings):
     max_backoff_seconds: int = Field(default=300, ge=1)
     # Failed and successful logins per client IP per minute (in-memory, per instance).
     login_rate_limit_per_minute: int = Field(default=5, ge=1, le=1000)
+    # Proxies in front of the API that append to X-Forwarded-For (see app/core/client_ip.py).
+    # 0 ignores the header. Set it only to the number of proxies the deployment really has.
+    trusted_proxy_hops: int = Field(default=0, ge=0, le=5)
+
+    # Read-only guest access for a public demo (off by default). The guest signs in as an
+    # existing member whose only role is viewer, and every write is refused.
+    guest_demo_enabled: bool = False
+    guest_demo_email: str = "viewer@demo.local"
+    guest_rate_limit_per_minute: int = Field(default=20, ge=1, le=1000)
     allow_self_approval: bool = False  # approvers may not approve runs they started
 
     # Webhooks: per-workflow signing keys are derived from this; nothing is stored.

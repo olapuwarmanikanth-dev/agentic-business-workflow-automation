@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { request } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 
 const DEMO_USERS = [
@@ -9,7 +10,27 @@ const DEMO_USERS = [
 ];
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, guestLogin } = useAuth();
+  const [guestEnabled, setGuestEnabled] = useState(false);
+
+  useEffect(() => {
+    request<{ enabled: boolean }>("/api/v1/auth/guest").then(
+      (r) => setGuestEnabled(r.enabled),
+      () => setGuestEnabled(false),
+    );
+  }, []);
+
+  async function guest() {
+    setBusy(true);
+    setError(null);
+    try {
+      await guestLogin();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -55,6 +76,14 @@ export function LoginPage() {
         <button type="submit" className="btn btn-primary" disabled={busy}>
           {busy ? "Signing in…" : "Sign in"}
         </button>
+        {guestEnabled && (
+          <div className="guest-entry">
+            <button type="button" className="btn" disabled={busy} onClick={() => void guest()}>
+              Explore as a guest (read-only)
+            </button>
+            <p className="muted small">No account needed. Browse templates, workflows, runs and the audit trail on synthetic data. Nothing can be changed or run.</p>
+          </div>
+        )}
         <details className="small">
           <summary>Demo accounts</summary>
           <ul>

@@ -1,0 +1,19 @@
+Agentic Business Workflow Automation
+Copyright (c) 2026 Manikanth Olapuwar (GitHub: olapuwarmanikanth-dev)
+
+Created and maintained by Manikanth Olapuwar.
+Official repository: https://github.com/olapuwarmanikanth-dev/agentic-business-workflow-automation
+LinkedIn: https://www.linkedin.com/in/manikanth-olapuwar-6aa813324
+
+This project is licensed under the MIT License; see LICENSE. The MIT License allows anyone to
+use, copy, modify, merge, publish, distribute, sublicense and sell copies, provided the
+copyright notice and the permission notice are kept. This NOTICE adds no restriction to it.
+
+Third-party software: the libraries this project depends on are listed in backend/pyproject.toml and backend/requirements.lock (Python), frontend/package.json and frontend/package-lock.json (JavaScript).
+They are the work of their own authors and are used under their own licenses, which are not
+changed by this project. No ownership of third-party code is claimed.
+
+Data: All bundled data is synthetic and every business connector is a mock.
+
+Provenance: provenance.json records the official repository and its first commit;
+`python scripts/provenance.py` shows them for any copy, offline (see PROVENANCE.md).

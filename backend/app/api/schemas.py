@@ -47,6 +47,7 @@ class MeOut(BaseModel):
     organization_name: str
     role: str
     memberships: list[OrgMembershipOut]
+    is_guest: bool = False
 
 
 # -------------------------------------------------------------------------------- workflows

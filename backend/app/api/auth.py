@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import func, select
 
-from app.api.deps import CurrentTenant, DbSession
+from app.api.deps import CurrentTenant, DbSession, is_guest
 from app.api.schemas import LoginIn, MeOut, OrgMembershipOut, SwitchOrgIn, TokenOut
 from app.core.config import get_settings
 from app.core.ratelimit import rate_limit
@@ -57,6 +57,47 @@ def login(body: LoginIn, db: DbSession) -> TokenOut:
     )
 
 
+@router.get("/guest")
+def guest_status() -> dict[str, bool]:
+    """Whether the read-only guest demo is available (the sign-in page shows a button)."""
+    return {"enabled": get_settings().guest_demo_enabled}
+
+
+@router.post(
+    "/guest",
+    response_model=TokenOut,
+    dependencies=[Depends(rate_limit("guest", lambda: get_settings().guest_rate_limit_per_minute))],
+)
+def guest_login(db: DbSession) -> TokenOut:
+    """Sign in as the configured read-only demo member, without a password.
+
+    Refused unless guest mode is on and the account is a viewer in every organization, so a
+    misconfiguration can never hand out a session that could edit, run or approve.
+    """
+    s = get_settings()
+    if not s.guest_demo_enabled:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+    unavailable = HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="The guest demo is not available."
+    )
+    user = db.scalar(select(User).where(func.lower(User.email) == s.guest_demo_email.lower()))
+    if user is None or not user.is_active:
+        raise unavailable
+    memberships = _memberships(db, user.id)
+    if not memberships or any(m.role != "viewer" for m in memberships):
+        raise unavailable
+    chosen = memberships[0]
+    token, expires_in = create_access_token(user.id, chosen.organization_id, guest=True)
+    audit.record(db, chosen.organization_id, user.id, "auth.guest_login", "user", user.id, {})
+    db.commit()
+    return TokenOut(
+        access_token=token,
+        expires_in=expires_in,
+        organization_id=chosen.organization_id,
+        role=chosen.role,
+    )
+
+
 @router.post("/switch-org", response_model=TokenOut)
 def switch_org(body: SwitchOrgIn, tenant: CurrentTenant, db: DbSession) -> TokenOut:
     membership = db.scalar(
@@ -87,8 +128,9 @@ def switch_org(body: SwitchOrgIn, tenant: CurrentTenant, db: DbSession) -> Token
 
 
 @router.get("/me", response_model=MeOut)
-def me(tenant: CurrentTenant, db: DbSession) -> MeOut:
+def me(tenant: CurrentTenant, db: DbSession, request: Request) -> MeOut:
     return MeOut(
+        is_guest=is_guest(request),
         id=tenant.user.id,
         email=tenant.user.email,
         full_name=tenant.user.full_name,

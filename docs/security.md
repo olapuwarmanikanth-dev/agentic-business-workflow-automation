@@ -61,3 +61,36 @@ A tool call is executed only when all of these hold:
 - The rate limiter is in-memory, so it only works for a single API instance.
 - The webhook signing key is shown only through a server-side CLI command (`python -m app.cli webhook-secret <org_slug> <workflow_key>`), never in the UI or API.
 - Retention runs when an operator calls the purge command (or a scheduler such as a cron job does); there is no built-in timer.
+
+## Client address for rate limits
+
+Rate limits (sign-in, webhooks) are counted per client address. A client can send any
+`X-Forwarded-For` header, and Render's proxy appends to that header instead of replacing it, so
+the left-most entries are chosen by the client. The address is therefore taken from the right:
+with `TRUSTED_PROXY_HOPS=n`, it is the n-th entry from the right, the one written by the
+outermost proxy we trust (`app/core/client_ip.py`). With `0`, the default, the header is ignored and the TCP
+peer is used. A header that is too short or holds something that is not an IP address puts the
+request in one shared bucket, so forged values never earn a fresh limit. Tests:
+`tests/test_guest_and_client_ip.py` (forged, multiple, malformed and IPv6 values; repeated failed sign-ins).
+
+Deployment dependency: **the hop count on Render is not verified.** Render does not document
+how many entries its edge (Cloudflare, then Render's load balancer) appends to
+`X-Forwarded-For`. One unofficial test observed two appended entries after the client, which
+would mean `3`. `render.yaml` sets `2` as the fail-safe lower bound until a header check on the
+deployed service settles it. If the true count is higher, clients behind the same Cloudflare
+edge share one bucket, but forged headers still cannot reset the limit. A value higher than the
+true count would let forged headers through again, so never raise it without the check. The
+check: deploy a header echo, read the real `X-Forwarded-For`, set the count, then send failed
+sign-ins with a different forged `X-Forwarded-For` each time and confirm they are still refused
+with 429, and that two different networks are limited separately.
+
+## Read-only guest demo
+
+`GUEST_DEMO_ENABLED=true` adds "Explore as a guest (read-only)" to the sign-in page. It signs the
+visitor in, without a password, as the existing `viewer@demo.local` account. The server refuses it unless
+that account is a viewer in every organization it belongs to, and the token carries a `guest` claim. For a guest token the
+auth dependency refuses every method other than GET, HEAD and OPTIONS with 403. No workflow can be created, run or approved, and no connector is called,
+before any route runs, so the limit does not depend on hidden buttons. Turning guest mode off,
+or pointing `GUEST_DEMO_EMAIL` at another account, invalidates guest tokens at once. Guest
+sign-ins are limited to 20 per minute per client. Admin-only reads stay closed through the
+role. Off by default; the sample data it shows is synthetic.

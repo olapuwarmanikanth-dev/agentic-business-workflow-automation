@@ -9,6 +9,9 @@ from collections.abc import Callable
 
 from fastapi import HTTPException, Request, status
 
+from app.core.client_ip import client_ip
+from app.core.config import get_settings
+
 
 class RateLimiter:
     def __init__(self) -> None:
@@ -41,7 +44,7 @@ def rate_limit(bucket: str, limit: int | Callable[[], int], window_s: float = 60
     """
 
     def _dep(request: Request) -> None:
-        client = request.client.host if request.client else "unknown"
+        client = client_ip(request, get_settings().trusted_proxy_hops)
         n = limit() if callable(limit) else limit
         if not limiter.check(f"{bucket}:{client}", n, window_s):
             raise HTTPException(

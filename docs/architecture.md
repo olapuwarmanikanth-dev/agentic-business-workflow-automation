@@ -87,3 +87,7 @@ sequenceDiagram
 | Own state machine (not LangGraph) | Every transition is explicit, testable and visible in the run timeline |
 | Provider adapter with a deterministic mock | The demo and CI need no API key; real providers are opt-in |
 | React + TypeScript | Same stack as the rest of the portfolio |
+
+---
+
+Created and maintained by Manikanth Olapuwar. Official repository: https://github.com/olapuwarmanikanth-dev/agentic-business-workflow-automation. See [NOTICE](../NOTICE).

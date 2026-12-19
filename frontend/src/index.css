@@ -147,6 +147,8 @@ label { font-size: 0.9rem; }
 /* login */
 .login-wrap { min-height: 100vh; display: grid; place-items: center; padding: 1rem; }
 .login-card { width: min(420px, 100%); display: grid; gap: 0.5rem; }
+.guest-entry { display: grid; gap: 0.25rem; border-top: 1px solid var(--border); padding-top: 0.75rem; margin-top: 0.25rem; }
+.guest-banner { margin: 0 0 1rem; padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 6px; background: var(--surface); font-size: 0.875rem; }
 
 /* detail */
 .review-actions { display: grid; gap: 0.4rem; margin: 0.75rem 0; max-width: 520px; }
@@ -171,3 +173,11 @@ h4 { font-size: 0.9rem; margin: 0.5rem 0 0.25rem; }
 .st-border-failed, .st-border-dead_letter, .st-border-rejected { border-left-color: var(--sev-error); }
 .st-border-waiting_approval, .st-border-retry_scheduled { border-left-color: var(--sev-warning); }
 .st-border-running { border-left-color: var(--sev-info); }
+
+.app-credit {
+  margin-top: 2.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(127, 127, 127, 0.2);
+  color: var(--muted);
+  font-size: 0.8rem;
+}
