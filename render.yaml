@@ -25,8 +25,12 @@ services:
         value: "true"
       - key: EMBEDDED_WORKER
         value: "true"
-      - key: FORWARDED_ALLOW_IPS   # Render's proxy sets X-Forwarded-For
-        value: "*"
+      - key: FORWARDED_ALLOW_IPS   # lets uvicorn honour X-Forwarded-Proto behind Render's proxy;
+        value: "*"                 # it is not used to identify clients for rate limiting
+      - key: TRUSTED_PROXY_HOPS    # UNVERIFIED: Render does not document its hop count (2 or 3).
+        value: "2"                 # 2 is the fail-safe lower bound; confirm with a header check before relying on it
+      - key: GUEST_DEMO_ENABLED    # read-only guest sign-in for visitors (writes refused server-side)
+        value: "true"
       - key: CORS_ORIGINS
         value: '["https://wf-automation-web.onrender.com"]'
 

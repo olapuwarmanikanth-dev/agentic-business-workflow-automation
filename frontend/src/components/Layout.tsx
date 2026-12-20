@@ -68,7 +68,16 @@ export function Layout() {
         <p className="nav-note">Portfolio demo · synthetic data · mock connectors only</p>
       </nav>
       <main id="main" className="content" tabIndex={-1}>
+        {user?.is_guest && (
+          <p className="guest-banner" role="note">
+            Guest demo: read-only. You can look at every page; creating, running or approving is turned off. All data is synthetic and every connector is a mock.
+          </p>
+        )}
         <Outlet />
+        <footer className="app-credit">
+          Created and maintained by Manikanth Olapuwar ·{" "}
+          <a href="https://github.com/olapuwarmanikanth-dev/agentic-business-workflow-automation">Source on GitHub</a> · MIT License
+        </footer>
       </main>
     </div>
   );

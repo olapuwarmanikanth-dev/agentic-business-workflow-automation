@@ -7,6 +7,8 @@
 
 **Live demo:** https://wf-automation-web.onrender.com — Free plan: the first request after a quiet period can take 30–60 seconds while the service wakes up. Demo credentials are not published; run the project locally (see [Run it](#run-it)) to sign in with your own `DEMO_PASSWORD`.
 
+**Guest access:** a read-only guest sign-in ("Explore as a guest", no password, every write refused by the server) is implemented and tested; see [docs/security.md](docs/security.md#read-only-guest-demo). It is switched on with `GUEST_DEMO_ENABLED=true` and is not yet enabled on the live demo above.
+
 A platform for business workflows where an AI model does the reading and classifying, and **people stay in control of every action**. A workflow is a versioned list of typed steps:
 
 - **AI tasks** (classify, extract, draft, score, summarize, route, …) return schema-validated JSON and have a deterministic fallback.
@@ -77,7 +79,7 @@ React SPA ──/api──► FastAPI ──► Postgres (definitions, runs, ste
                       └─ tool     → scope check → approval gate → mock connector (exactly once)
 ```
 
-More detail: [architecture](docs/architecture.md) · [workflow model](docs/workflow-model.md) · [security and threat model](docs/security.md) · [data model](docs/data-model.md) · [requirements traceability](docs/requirements-traceability.md) · [case study](docs/case-study.md).
+More detail: [architecture](docs/architecture.md) · [API reference](docs/api.md) · [workflow model](docs/workflow-model.md) · [security and threat model](docs/security.md) · [data model](docs/data-model.md) · [requirements traceability](docs/requirements-traceability.md) · [case study](docs/case-study.md).
 
 ## Run it
 
@@ -145,6 +147,20 @@ CI (`.github/workflows/ci.yml`) runs all three. It also runs a migration round t
 - Workflows are linear. There are no loops and no parallel branches.
 - **Live demo** on Render (free plan) with Neon Postgres: https://wf-automation-web.onrender.com (API with an embedded worker, static web). Verified 2026-12-17: site loads, API `/ready` reports ready, demo sign-in works. Free-plan services sleep when idle, so queued work pauses until the next request wakes the API.
 - The live Anthropic API has not been called. No accuracy claims are made for real models.
+
+## Troubleshooting
+
+- `pip install` refuses the package: the backend needs Python 3.12 exactly (`requires-python = ">=3.12,<3.13"`).
+- `connection refused` from the API or tests: check that PostgreSQL 16 is running and that `DATABASE_URL` (and `TEST_DATABASE_URL` for tests) point to it. The Docker option starts its own database.
+- `DEMO_PASSWORD is not set (see .env.example)`: seeding needs `DEMO_PASSWORD` in `.env` or the environment.
+- A run stays `queued`: the queue worker is a separate process (`python -m app.cli worker`); the Docker option starts it.
+- The UI loads but every request fails: the Vite dev server proxies `/api` to `http://localhost:8000`. Start the API first, or set `API_PORT` if it runs on another port.
+
+## Creator
+
+Created and maintained by **Manikanth Olapuwar**: [LinkedIn](https://www.linkedin.com/in/manikanth-olapuwar-6aa813324)
+
+Official repository: https://github.com/olapuwarmanikanth-dev/agentic-business-workflow-automation. © 2026 Manikanth Olapuwar. See the [license](LICENSE) for permitted use and redistribution, and [NOTICE](NOTICE) and [PROVENANCE.md](PROVENANCE.md) for attribution and how to check a copy's origin.
 
 ## License
 

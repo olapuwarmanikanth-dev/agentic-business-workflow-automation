@@ -280,3 +280,23 @@ describe("organization", () => {
     expect(screen.getByText("deterministic-v1")).toBeInTheDocument();
   });
 });
+
+describe("guest demo", () => {
+  it("offers read-only guest access on the sign-in page and shows the read-only banner", async () => {
+    const calls = renderAt("/templates", null, {
+      "GET /api/v1/auth/guest": { enabled: true },
+      "POST /api/v1/auth/guest": { access_token: "g", token_type: "bearer", expires_in: 1800, organization_id: 1, role: "viewer" },
+      "GET /api/v1/auth/me": me("viewer", { is_guest: true }),
+      "GET /api/v1/templates": [],
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Explore as a guest (read-only)" }));
+    expect(await screen.findByRole("note")).toHaveTextContent("Guest demo: read-only");
+    expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/auth/guest"))).toBe(true);
+  });
+
+  it("hides the guest button when the server has guest mode off", async () => {
+    renderAt("/", null, { "GET /api/v1/auth/guest": { enabled: false } });
+    expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /guest/ })).toBeNull();
+  });
+});

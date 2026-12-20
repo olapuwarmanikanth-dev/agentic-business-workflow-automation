@@ -1,6 +1,7 @@
 [project]
 name = "wf-automation"
 version = "0.1.0"
+authors = [{ name = "Manikanth Olapuwar" }]
 description = "Agentic business workflow automation with human approval (portfolio project, mock connectors only)"
 requires-python = ">=3.12,<3.13"
 license = { text = "MIT" }
