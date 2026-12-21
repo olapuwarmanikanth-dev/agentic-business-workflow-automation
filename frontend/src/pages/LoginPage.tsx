@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { request } from "../api/client";
+import { ApiError, request } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
+import { shouldRetry, wantsPassword } from "../auth/demoAccess";
+import { DemoPicker, WakingUp } from "../components/DemoPicker";
 
 const DEMO_USERS = [
   ["admin@demo.local", "admin"],
@@ -9,15 +11,43 @@ const DEMO_USERS = [
   ["viewer@demo.local", "read only"],
 ];
 
+const OPTIONS = [
+  { id: "guest", title: "Guest (read-only)", what: "Browse templates, workflows, runs, approvals and the audit trail on synthetic data. Nothing can be changed or run." },
+  { id: "editor", title: "Editor", what: "Builds and runs workflows." },
+  { id: "approver", title: "Approver", what: "Approves side effects before they happen." },
+  { id: "admin", title: "Admin", what: "Manages members, connectors and settings." },
+];
+
+type Mode = "checking" | "guest" | "password";
+
 export function LoginPage() {
   const { login, guestLogin } = useAuth();
-  const [guestEnabled, setGuestEnabled] = useState(false);
+  const [mode, setMode] = useState<Mode>(wantsPassword() ? "password" : "checking");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    request<{ enabled: boolean }>("/api/v1/auth/guest").then(
-      (r) => setGuestEnabled(r.enabled),
-      () => setGuestEnabled(false),
-    );
+    if (wantsPassword()) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = (attempt: number) => {
+      request<{ enabled: boolean }>("/api/v1/auth/guest").then(
+        (r) => !cancelled && setMode(r.enabled ? "guest" : "password"),
+        (err: unknown) => {
+          if (cancelled) return;
+          // A sleeping free-plan server answers 502/503 or not at all for up to a minute.
+          if (shouldRetry(err instanceof ApiError ? err.status : 0, attempt)) timer = setTimeout(() => check(attempt + 1), 4000);
+          else setMode("password");
+        },
+      );
+    };
+    check(1);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, []);
 
   async function guest() {
@@ -31,10 +61,6 @@ export function LoginPage() {
       setBusy(false);
     }
   }
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -49,14 +75,40 @@ export function LoginPage() {
     }
   }
 
+  const intro = (
+    <>
+      <h1 id="login-title">Agentic Workflow Automation</h1>
+      <p className="muted small">
+        Governed AI workflows: typed steps, permission-checked tools, human approval before any side
+        effect, full audit trail. Demo data and connectors are synthetic.
+      </p>
+    </>
+  );
+
+  if (mode === "checking")
+    return (
+      <div className="login-wrap">
+        <div className="card login-card" aria-labelledby="login-title">
+          {intro}
+          <WakingUp />
+        </div>
+      </div>
+    );
+
+  if (mode === "guest")
+    return (
+      <div className="login-wrap">
+        <div className="card login-card" aria-labelledby="login-title">
+          {intro}
+          <DemoPicker options={OPTIONS} busy={busy} error={error} onEnter={() => void guest()} />
+        </div>
+      </div>
+    );
+
   return (
     <div className="login-wrap">
       <form className="card login-card" onSubmit={(e) => void submit(e)} aria-labelledby="login-title">
-        <h1 id="login-title">Agentic Workflow Automation</h1>
-        <p className="muted small">
-          Governed AI workflows: typed steps, permission-checked tools, human approval before any side
-          effect, full audit trail. Demo data and connectors are synthetic.
-        </p>
+        {intro}
         <label htmlFor="email">Email</label>
         <input id="email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <label htmlFor="password">Password</label>
@@ -76,14 +128,6 @@ export function LoginPage() {
         <button type="submit" className="btn btn-primary" disabled={busy}>
           {busy ? "Signing in…" : "Sign in"}
         </button>
-        {guestEnabled && (
-          <div className="guest-entry">
-            <button type="button" className="btn" disabled={busy} onClick={() => void guest()}>
-              Explore as a guest (read-only)
-            </button>
-            <p className="muted small">No account needed. Browse templates, workflows, runs and the audit trail on synthetic data. Nothing can be changed or run.</p>
-          </div>
-        )}
         <details className="small">
           <summary>Demo accounts</summary>
           <ul>

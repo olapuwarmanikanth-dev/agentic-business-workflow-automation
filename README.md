@@ -7,7 +7,7 @@
 
 **Live demo:** https://wf-automation-web.onrender.com — Free plan: the first request after a quiet period can take 30–60 seconds while the service wakes up. Demo credentials are not published; run the project locally (see [Run it](#run-it)) to sign in with your own `DEMO_PASSWORD`.
 
-**Guest access:** a read-only guest sign-in ("Explore as a guest", no password, every write refused by the server) is implemented and tested; see [docs/security.md](docs/security.md#read-only-guest-demo). It is switched on with `GUEST_DEMO_ENABLED=true` and is enabled on the live demo above: press "Explore as a guest (read-only)" on the sign-in page.
+**Guest access:** a read-only guest sign-in (no password, every write refused by the server) is implemented and tested; see [docs/security.md](docs/security.md#read-only-guest-demo). It is switched on with `GUEST_DEMO_ENABLED=true` and is enabled on the live demo above: the sign-in page shows only a demo picker; choose "Guest (read-only)" and press "Enter the demo". The email and password form appears when guest mode is off (for example, a local run), or with `?password=1` on the sign-in page.
 
 A platform for business workflows where an AI model does the reading and classifying, and **people stay in control of every action**. A workflow is a versioned list of typed steps:
 

@@ -86,7 +86,7 @@ with 429, and that two different networks are limited separately.
 
 ## Read-only guest demo
 
-`GUEST_DEMO_ENABLED=true` adds "Explore as a guest (read-only)" to the sign-in page. It signs the
+`GUEST_DEMO_ENABLED=true` replaces the sign-in form with a demo picker ("Guest (read-only)", then "Enter the demo"; other roles are listed but locked, and `?password=1` still shows the password form). It signs the
 visitor in, without a password, as the existing `viewer@demo.local` account. The server refuses it unless
 that account is a viewer in every organization it belongs to, and the token carries a `guest` claim. For a guest token the
 auth dependency refuses every method other than GET, HEAD and OPTIONS with 403. No workflow can be created, run or approved, and no connector is called,

@@ -181,3 +181,13 @@ h4 { font-size: 0.9rem; margin: 0.5rem 0 0.25rem; }
   color: var(--muted);
   font-size: 0.8rem;
 }
+
+/* demo picker on the live demo's sign-in page */
+.demo-picker { display: grid; gap: 0.6rem; }
+.demo-picker fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 0.45rem; }
+.demo-picker legend { font-weight: 600; margin-bottom: 0.4rem; }
+.demo-option { display: flex; gap: 0.6rem; align-items: flex-start; border: 1px solid var(--border); border-radius: 8px; padding: 0.55rem 0.7rem; cursor: pointer; background: var(--surface); }
+.demo-option:has(input:checked) { border-color: var(--accent); box-shadow: inset 4px 0 0 var(--accent); }
+.demo-option input { margin-top: 0.2rem; width: auto; }
+.demo-option.locked { cursor: not-allowed; opacity: 0.7; }
+.demo-tag { margin-left: 0.5rem; font-size: 0.75rem; border: 1px solid var(--border); border-radius: 999px; padding: 0 0.45rem; color: var(--muted); }
