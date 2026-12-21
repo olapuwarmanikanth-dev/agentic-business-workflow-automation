@@ -9,6 +9,8 @@
 
 **Guest access:** a read-only guest sign-in (no password, every write refused by the server) is implemented and tested; see [docs/security.md](docs/security.md#read-only-guest-demo). It is switched on with `GUEST_DEMO_ENABLED=true` and is enabled on the live demo above: the sign-in page shows only a demo picker; choose "Guest (read-only)" and press "Enter the demo". The email and password form appears when guest mode is off (for example, a local run), or with `?password=1` on the sign-in page.
 
+**No coding? Customize Workflow Automation in your browser:** [open the chat customizer](https://olapuwarmanikanth-dev.github.io/project-guide/customize/?project=workflow) (English, Telugu, Hindi, Tamil, Kannada). Tell it your name, organisation and brand colour, check the plan and download your own copy as a ZIP. It is built inside your browser; nothing is uploaded.
+
 A platform for business workflows where an AI model does the reading and classifying, and **people stay in control of every action**. A workflow is a versioned list of typed steps:
 
 - **AI tasks** (classify, extract, draft, score, summarize, route, …) return schema-validated JSON and have a deterministic fallback.
